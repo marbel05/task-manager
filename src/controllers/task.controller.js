@@ -1,64 +1,74 @@
-import * as taskService from '../services/task.service.js';
+import { validateTaskId } from '../validation/task.validation.js';
+import { ValidationError } from '../errors/app-errors.js';
 
-function parseTaskId(value) {
-  const id = Number(value);
+export function createTaskController({ taskService, logger }) {
+  const log = logger.child({ layer: 'controller' });
 
-  if (!Number.isSafeInteger(id) || id <= 0) {
-    throw new Error('Invalid task ID');
-  }
+  return {
+    getTasks(req, res) {
+      log.debug('Handling request', {
+        operation: 'getTasks',
+        hasStatusFilter: req.query.status !== undefined,
+      });
 
-  return id;
-}
+      const tasks = taskService.getTasks(req.query.status);
 
-function handleError(res, error) {
-  const status = error.message === 'Task not found' ? 404 : 400;
+      log.info('Request handled', { operation: 'getTasks', status: 200, rows: tasks.length });
+      res.status(200).json(tasks);
+    },
 
-  res.status(status).json({
-    error: error.message,
-  });
-}
+    getTask(req, res) {
+      const id = validateTaskId(req.params.id);
 
-export function getTasks(req, res) {
-  try {
-    const tasks = taskService.getTasks(req.query.status);
-    res.status(200).json(tasks);
-  } catch (error) {
-    handleError(res, error);
-  }
-}
+      log.debug('Handling request', { operation: 'getTask', taskId: id });
 
-export function getTask(req, res) {
-  try {
-    const task = taskService.getTask(parseTaskId(req.params.id));
-    res.status(200).json(task);
-  } catch (error) {
-    handleError(res, error);
-  }
-}
+      const task = taskService.getTask(id);
 
-export function createTask(req, res) {
-  try {
-    const task = taskService.createTask(req.body);
-    res.status(201).json(task);
-  } catch (error) {
-    handleError(res, error);
-  }
-}
+      log.info('Request handled', { operation: 'getTask', status: 200, taskId: id });
+      res.status(200).json(task);
+    },
 
-export function updateTask(req, res) {
-  try {
-    const task = taskService.updateTask(parseTaskId(req.params.id), req.body);
-    res.status(200).json(task);
-  } catch (error) {
-    handleError(res, error);
-  }
-}
+    createTask(req, res) {
+      log.debug('Handling request', { operation: 'createTask' });
 
-export function deleteTask(req, res) {
-  try {
-    taskService.deleteTask(parseTaskId(req.params.id));
-    res.status(204).send();
-  } catch (error) {
-    handleError(res, error);
-  }
+      const idempotencyKey = req.get('Idempotency-Key');
+      if (idempotencyKey !== undefined && !/^[\x21-\x7E]{1,128}$/.test(idempotencyKey)) {
+        throw new ValidationError('Invalid Idempotency-Key');
+      }
+      const result = taskService.createTask(req.body, {
+        idempotencyKey,
+        userId: req.context?.userId ?? 'system',
+      });
+      const status = result.replayed ? 200 : 201;
+      log.info('Request handled', {
+        operation: 'createTask',
+        status,
+        taskId: result.task.id,
+        replayed: result.replayed,
+      });
+      res.status(status).json(result.task);
+    },
+
+    updateTask(req, res) {
+      const id = validateTaskId(req.params.id);
+
+      log.debug('Handling request', { operation: 'updateTask', taskId: id });
+
+      const task = taskService.updateTask(id, req.body);
+
+      log.info('Request handled', { operation: 'updateTask', status: 200, taskId: id });
+      res.status(200).json(task);
+    },
+
+    deleteTask(req, res) {
+      const id = validateTaskId(req.params.id);
+
+      log.debug('Handling request', { operation: 'deleteTask', taskId: id });
+
+      taskService.deleteTask(id);
+
+      log.info('Request handled', { operation: 'deleteTask', status: 204, taskId: id });
+      res.status(204).send();
+    },
+  };
 }

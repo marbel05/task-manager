@@ -1,24 +1,34 @@
-# ADR 0002: SQLite Database
+# ADR 0002: SQLite Database and Repository Boundary
 
 - Status: Accepted
 
 ## Context
 
-Task Manager needs persistent storage for task records without requiring a separate database server during local development.
+The lab needs durable local storage with a small schema and no separate database service.
 
 ## Decision
 
-Use SQLite through the better-sqlite3 package.
+Use `better-sqlite3` with prepared SQL statements in `src/repositories/task.repository.js`. `src/config/database.js` opens the connection, enables foreign keys and applies idempotent `CREATE TABLE/INDEX IF NOT EXISTS` schema setup before the server listens. Startup verifies the connection with `SELECT 1`.
+
+### Tables
+
+- `tasks`: `id` integer primary key/autoincrement; `title` and `description` text; constrained `status` (`todo`, `in_progress`, `done`); nullable ISO deadline; created/updated timestamps.
+- `idempotency_records`: `id`; trusted `user_id`; `idempotency_key`; SHA-256 `request_hash`; serialized `response_json`; `task_id`; `created_at`. Unique `(user_id, idempotency_key)` and indexes on `created_at` and `task_id`.
+
+The idempotency table intentionally has no FK to tasks: deleting a task must not destroy the stored result of its original create operation. See `src/config/migrations/001-idempotency.sql` for the additive SQL. The schema is auto-applied at startup; there is no general version ledger yet.
+
+### SQL and transactions
+
+All runtime SQL is prepared and parameterized in the repository. Create/update/keyed-create transaction boundaries are documented in ADR 0005 and ADR 0006. Routes, controllers and services never import the DB driver or execute SQL.
 
 ## Alternatives Considered
 
-- **In-memory storage:** rejected because task records must persist after the application restarts.
-- **External database server (e.g., PostgreSQL):** rejected because it would introduce additional setup and operational requirements for this small project.
-- **SQLite with `better-sqlite3`:** selected because it provides persistent local storage without requiring a separate database server.
+- **ORM:** rejected; the schema and SQL are small and transparent.
+- **Remote database:** rejected for the local single-process lab scope.
+- **Unique title:** rejected; titles are not unique business identifiers.
 
 ## Consequences
 
-- The application can store tasks in a local database file.
-- SQL operations are available through a synchronous API.
-- The database file must be excluded from version control.
-- Tests should use an isolated in-memory database where practical.
+- Easy local setup and deterministic tests with in-memory SQLite.
+- Synchronous driver lock waits block the event loop.
+- General schema evolution still needs a versioned migration mechanism if future migrations become more complex.
