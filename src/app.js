@@ -1,17 +1,34 @@
 import express from 'express';
-import taskRoutes from './routes/task.routes.js';
+import { createErrorHandler, notFoundHandler } from './middleware/error-handler.js';
+import { createRequestContextMiddleware, restoreContext } from './middleware/request-context.js';
+import { createRequestLogger } from './middleware/request-logger.js';
+import { createTaskRouter } from './routes/task.routes.js';
 
-const app = express();
+export function createApp({
+  logger,
+  taskController,
+  requestContext = createRequestContextMiddleware(),
+  healthDetails = {},
+}) {
+  const app = express();
 
-app.use(express.json());
+  app.use(requestContext);
+  app.use(createRequestLogger(logger));
+  app.use(express.json());
+  app.use(restoreContext);
 
-app.get('/health', (req, res) => {
-  res.status(200).json({
-    status: 'ok',
-    application: 'Task Manager',
+  app.get('/health', (req, res) => {
+    res.status(200).json({
+      status: 'ok',
+      application: 'Task Manager',
+      ...healthDetails,
+    });
   });
-});
 
-app.use('/api/tasks', taskRoutes);
+  app.use('/api/tasks', createTaskRouter(taskController));
 
-export default app;
+  app.use(notFoundHandler);
+  app.use(createErrorHandler(logger));
+
+  return app;
+}

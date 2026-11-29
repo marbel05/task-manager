@@ -35,5 +35,11 @@ jobs:
       - name: Build
         run: npm run build
 
+      - name: Run smoke tests
+        run: npm run test:smoke
+
       - name: Run tests
         run: npm test
+
+      - name: Run static prototype tests
+        run: npm run test:prototype

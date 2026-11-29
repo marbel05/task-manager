@@ -1,82 +1,79 @@
-import * as taskRepository from '../repositories/task.repository.js';
+import { NotFoundError } from '../errors/app-errors.js';
+import {
+  validateCreateTask,
+  validateStatusFilter,
+  validateUpdateTask,
+} from '../validation/task.validation.js';
 
-const VALID_STATUSES = ['todo', 'in_progress', 'done'];
+export function createTaskService({ taskRepository, logger }) {
+  const log = logger.child({ layer: 'service' });
 
-export function getTasks(status) {
-  if (status !== undefined && !VALID_STATUSES.includes(status)) {
-    throw new Error('Invalid task status');
-  }
+  return {
+    getTasks(status) {
+      // Validate first: only a known status value may be logged, never arbitrary input.
+      const statusFilter = validateStatusFilter(status);
 
-  return taskRepository.findAll(status);
-}
+      log.debug('Listing tasks', { operation: 'getTasks', statusFilter });
 
-export function getTask(id) {
-  const task = taskRepository.findById(id);
+      const tasks = taskRepository.findAll(statusFilter);
 
-  if (!task) {
-    throw new Error('Task not found');
-  }
+      log.info('Tasks listed', { operation: 'getTasks', rows: tasks.length });
 
-  return task;
-}
+      return tasks;
+    },
 
-export function createTask(data) {
-  if (!data || typeof data.title !== 'string' || !data.title.trim()) {
-    throw new Error('Task title is required');
-  }
+    getTask(id) {
+      log.debug('Fetching task', { operation: 'getTask', taskId: id });
 
-  const status = data.status ?? 'todo';
+      const task = taskRepository.findById(id);
 
-  if (!VALID_STATUSES.includes(status)) {
-    throw new Error('Invalid task status');
-  }
+      if (!task) {
+        throw new NotFoundError('Task not found');
+      }
 
-  return taskRepository.create({
-    title: data.title.trim(),
-    description: typeof data.description === 'string' ? data.description.trim() : '',
-    status,
-    deadline: data.deadline ?? null,
-  });
-}
+      log.info('Task fetched', { operation: 'getTask', taskId: id });
 
-export function updateTask(id, data) {
-  if (!data || Object.keys(data).length === 0) {
-    throw new Error('At least one field is required');
-  }
+      return task;
+    },
 
-  if ('title' in data && (typeof data.title !== 'string' || !data.title.trim())) {
-    throw new Error('Task title cannot be empty');
-  }
+    createTask(data, { idempotencyKey, userId = 'system' } = {}) {
+      log.debug('Creating task', { operation: 'createTask', idempotent: Boolean(idempotencyKey) });
 
-  if ('status' in data && !VALID_STATUSES.includes(data.status)) {
-    throw new Error('Invalid task status');
-  }
+      const created = taskRepository.create(validateCreateTask(data), { idempotencyKey, userId });
+      // The static prototype and the persistent repository share this service contract.
+      const result = created?.task ? created : { task: created, replayed: false };
 
-  if ('description' in data && typeof data.description !== 'string') {
-    throw new Error('Description must be a string');
-  }
+      log.info('Task created', {
+        operation: 'createTask',
+        taskId: result.task.id,
+        replayed: result.replayed,
+      });
 
-  if ('deadline' in data && data.deadline !== null && typeof data.deadline !== 'string') {
-    throw new Error('Deadline must be a string or null');
-  }
+      return result;
+    },
 
-  const task = taskRepository.update(id, {
-    ...data,
-    ...(typeof data.title === 'string' ? { title: data.title.trim() } : {}),
-    ...(typeof data.description === 'string' ? { description: data.description.trim() } : {}),
-  });
+    updateTask(id, data) {
+      log.debug('Updating task', { operation: 'updateTask', taskId: id });
 
-  if (!task) {
-    throw new Error('Task not found');
-  }
+      const task = taskRepository.update(id, validateUpdateTask(data));
 
-  return task;
-}
+      if (!task) {
+        throw new NotFoundError('Task not found');
+      }
 
-export function deleteTask(id) {
-  const deleted = taskRepository.remove(id);
+      log.info('Task updated', { operation: 'updateTask', taskId: id });
 
-  if (!deleted) {
-    throw new Error('Task not found');
-  }
+      return task;
+    },
+
+    deleteTask(id) {
+      log.debug('Deleting task', { operation: 'deleteTask', taskId: id });
+
+      if (!taskRepository.remove(id)) {
+        throw new NotFoundError('Task not found');
+      }
+
+      log.info('Task deleted', { operation: 'deleteTask', taskId: id });
+    },
+  };
 }

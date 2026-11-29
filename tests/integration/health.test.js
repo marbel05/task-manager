@@ -1,10 +1,20 @@
 import request from 'supertest';
-import { describe, expect, test } from '@jest/globals';
-import app from '../../src/app.js';
+import { afterEach, beforeEach, describe, expect, test } from '@jest/globals';
+import { createTestContext } from '../helpers/test-app.js';
+
+let context;
+
+beforeEach(() => {
+  context = createTestContext();
+});
+
+afterEach(() => {
+  context.close();
+});
 
 describe('GET /health', () => {
   test('returns 200 and application status', async () => {
-    const response = await request(app).get('/health');
+    const response = await request(context.app).get('/health');
 
     expect(response.status).toBe(200);
     expect(response.body).toEqual({
