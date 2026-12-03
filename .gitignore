@@ -149,3 +149,7 @@ vite.config.ts.timestamp-*
 .turbo
 
 data/
+
+# Mutation testing output
+.stryker-tmp/
+reports/mutation/

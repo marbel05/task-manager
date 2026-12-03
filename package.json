@@ -17,7 +17,13 @@
     "test:prototype": "node scripts/run-jest.js tests/prototypes",
     "test:smoke": "node scripts/smoke-test.js",
     "check": "npm run format:check && npm run lint && npm run build && npm run test:smoke && npm test",
-    "prepare": "husky"
+    "prepare": "husky",
+    "test:unit": "node scripts/run-jest.js tests/unit",
+    "test:integration": "node scripts/run-jest.js tests/integration",
+    "test:e2e": "node scripts/run-jest.js tests/e2e",
+    "test:all": "node scripts/run-jest.js",
+    "test:mutation": "stryker run",
+    "test:mutation:lite": "node scripts/mutation-lite.mjs"
   },
   "repository": {
     "type": "git",
