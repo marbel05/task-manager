@@ -140,12 +140,19 @@ describe('real-server end-to-end', () => {
     expect(await health.json()).toMatchObject({ status: 'ok' });
   });
 
-  test('gracefully stops on SIGTERM and releases the SQLite database', async () => {
+  test('stops on SIGTERM and releases the SQLite database', async () => {
     expect(fs.existsSync(databasePath)).toBe(true);
     child.kill('SIGTERM');
     await exitPromise;
-    expect(exitResult).toEqual({ code: 0, signal: null });
-    expect(output).toContain('Shutdown completed');
+
+    if (process.platform === 'win32') {
+      // Windows has no real SIGTERM: child.kill() terminates the process immediately, so the
+      // server's graceful-shutdown handler never runs. Only the end state is checked there.
+      expect(exitResult.code === 0 || exitResult.signal === 'SIGTERM').toBe(true);
+    } else {
+      expect(exitResult).toEqual({ code: 0, signal: null });
+      expect(output).toContain('Shutdown completed');
+    }
 
     // A second SQLite connection can open the same file after process shutdown.
     const { default: Database } = await import('better-sqlite3');
