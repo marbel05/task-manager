@@ -1,0 +1,44 @@
+{
+  "$schema": "https://stryker-mutator.io/schema/stryker.config.json",
+  "testRunner": "jest",
+  "coverageAnalysis": "perTest",
+  "mutate": [
+    "src/validation/task.validation.js",
+    "src/services/task.service.js",
+    "src/repositories/task.repository.js"
+  ],
+  "ignorePatterns": [
+    "node_modules",
+    ".git",
+    ".husky",
+    "coverage",
+    "reports",
+    ".stryker-tmp",
+    "stryker-tmp"
+  ],
+  "reporters": ["clear-text", "progress", "html", "json"],
+  "htmlReporter": {
+    "fileName": "reports/mutation/mutation.html"
+  },
+  "jsonReporter": {
+    "fileName": "reports/mutation/mutation.json"
+  },
+  "tempDirName": ".stryker-tmp",
+  "cleanTempDir": true,
+  "concurrency": 2,
+  "thresholds": {
+    "high": 80,
+    "low": 60,
+    "break": null
+  },
+  "jest": {
+    "projectType": "custom",
+    "config": {
+      "testEnvironment": "node",
+      "testMatch": ["<rootDir>/tests/unit/**/*.test.js"],
+      "transform": {},
+      "resolver": "<rootDir>/scripts/jest-resolver.cjs"
+    }
+  },
+  "testRunnerNodeArgs": ["--experimental-vm-modules", "-r", "./scripts/jest-resolve-compat.cjs"]
+}

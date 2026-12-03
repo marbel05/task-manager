@@ -75,3 +75,74 @@ npm run test:prototype
 ```
 
 The implementation adds integration coverage for first keyed create, replay, payload conflict, key scope, rollback, unkeyed behavior and malformed keys, plus unit coverage for retry success/exhaustion. Actual test counts and command results are recorded in the handoff only after the corresponding commands complete successfully in a consistent dependency environment.
+
+## 10. Testing, mutation analysis and test audit
+
+> Status of the figures in this section: the numbers marked **pending** must be taken from a real run of `make test` and `make mutation`. They were intentionally not filled in with estimates or with results of ad-hoc tools, because the environment in which this section was written had no access to the npm registry (Jest, better-sqlite3 and Stryker could not be installed).
+
+### 10.1 Implemented test levels
+
+| Level | Location | What it verifies |
+| --- | --- | --- |
+| Unit | `tests/unit/` | Validation (all branches and boundaries), service (delegation, result contract, logging), controller (HTTP status mapping, `Idempotency-Key` header contract), repository policy (retry limits, which errors are retried, idempotency contract, merge semantics), logger, shutdown, bootstrap, database setup. |
+| Integration | `tests/integration/` | Real HTTP through supertest against a real SQLite database: CRUD, status codes (400/404/409/413/500/503), transaction rollback, `SQLITE_BUSY` through a second connection, persistence in a temporary file database, idempotency (replay, conflict, scope, concurrency), log safety. |
+| E2E | `tests/e2e/` | A real server process: end-to-end CRUD over HTTP and graceful shutdown. |
+| Prototype | `tests/prototypes/` | The static prototype and its independence from the real application. |
+
+Repository unit tests that use a recording fake database check the *policy* (how many attempts, which errors, which arguments reach SQL). Atomicity and rollback are verified only against real SQLite in the integration tests; the fake database is never used as evidence of rollback.
+
+### 10.2 Coverage
+
+Run `npx jest tests/unit --coverage --collectCoverageFrom='src/{validation,services,repositories,controllers}/*.js'` (through `node scripts/run-jest.js` in this project).
+
+| Module | Statements | Branches | Functions | Lines |
+| --- | --- | --- | --- | --- |
+| `src/validation/task.validation.js` | pending | pending | pending | pending |
+| `src/services/task.service.js` | pending | pending | pending | pending |
+| `src/repositories/task.repository.js` | pending | pending | pending | pending |
+
+`task.validation.js` is the module chosen for exhaustive branch work: every branch of `isValidDeadline`, `validateTaskId`, `validateStatusFilter`, `validateCreateTask` and `validateUpdateTask` has a dedicated positive, negative or boundary case. Line coverage alone is not enough here: a line such as `data.status ?? 'todo'` is fully covered by one test while its `null`, `undefined` and invalid-value branches stay untested, which is why branch coverage is reported separately.
+
+### 10.3 Mutation testing with Stryker
+
+Mutated files: `task.validation.js`, `task.service.js`, `task.repository.js`. Test runner: Jest (`tests/unit/**`), `coverageAnalysis: perTest`, reports `reports/mutation/mutation.html` and `reports/mutation/mutation.json`.
+
+| Module | Killed | Survived | Timeout | Error | No Coverage | Mutation score |
+| --- | --- | --- | --- | --- | --- | --- |
+| `task.validation.js` | pending | pending | pending | pending | pending | pending |
+| `task.service.js` | pending | pending | pending | pending | pending | pending |
+| `task.repository.js` | pending | pending | pending | pending | pending | pending |
+| **Total** | pending | pending | pending | pending | pending | pending |
+
+Analysis of surviving mutants must be recorded here after the first real run, one entry per survivor, with one of three categories: real test gap (a test is added and Stryker is re-run), equivalent mutant (with an argument), or acceptable mutant. Candidates that are expected to be equivalent, and must be confirmed against the real report:
+
+- `getUTCMonth() !== month - 1` weakened in `isValidDeadline`: for months 1-12 an out-of-range day always changes the day of month (and an out-of-range month changes the year), so the month comparison is redundant.
+- `Number(match[4])` replaced by `String(match[4])` for hours, minutes and seconds: the values are only compared with `<=` against a number, and JavaScript converts the string back to the same number.
+- `ms > 0` in the synchronous delay: `Atomics.wait` with a zero timeout returns immediately, so waiting for 0 ms is observably the same as not waiting.
+
+### 10.4 Test audit: three situations where tests were green but a defect remained
+
+1. **Retrying a write that is not safe to repeat.** An unkeyed `POST` is not idempotent, so after `SQLITE_BUSY` it must not be retried: a retry after an ambiguous failure could create a duplicate task. Before the audit no unit test pinned `retryable: Boolean(idempotencyKey)`. Added: repository policy tests (unkeyed create, update and remove are attempted once and reported as `DatabaseBusyError`; keyed create is retried; attempt and delay limits are enforced).
+2. **The `Idempotency-Key` header contract.** The regular expression in the controller (printable ASCII, 1-128 characters) was exercised by one integration case (`has spaces`). Boundaries (128 and 129 characters, empty value, tab, DEL, trailing newline, non-ASCII) were not tested, so widening the limit or accepting a space passed the suite. Added: `tests/unit/task.controller.test.js`.
+3. **The persisted request fingerprint.** `request_hash` is the SHA-256 of `JSON.stringify(<validated task>)` and is stored in the database. Changing the property order of the object returned by `validateCreateTask` keeps every test green, because both requests of a test are fingerprinted by the same code, yet in production every record written by an older version would be reported as a payload conflict (HTTP 409). Added: `tests/unit/idempotency-fingerprint.test.js` with pinned JSON and SHA-256 values, plus tests that the fingerprint ignores property order and whitespace and changes with every stored field.
+
+For each of the three, a deliberately injected defect passed the unit tests that existed before the audit and fails the added tests (checked with a throw-away script, not with Stryker, and only for the unit tests that could be executed without SQLite). The injected defects were: an unkeyed create made retryable, a header limit of 129 or an unbounded header, a header that accepts a space, and a different property order in the validated task.
+
+### 10.5 Limitations of the testing approach
+
+1. Mutation testing runs only the unit tests; behaviour that is verified only by integration tests (real rollback, lock contention) is invisible to Stryker and may show up as surviving or uncovered mutants in `task.repository.js`.
+2. Equivalent mutants cannot be eliminated automatically and the mutation score therefore cannot reach 100 %.
+3. `SQLITE_BUSY` is reproduced with a second connection and a short busy timeout; real contention timing, multiple processes and disk errors are not simulated.
+4. Request-level concurrency is tested in a single Node.js process; SQLite serializes writers, so races between several server processes are not covered.
+5. The static prototype is checked for independence and basic behaviour, not for visual correctness.
+6. The tests do not check performance or large data volumes.
+
+### 10.6 Commands
+
+```sh
+make test       # installs dependencies when needed; runs unit, integration, e2e and prototype tests
+make mutation   # installs Stryker when needed; runs mutation testing; writes reports/mutation/mutation.html and .json
+make verify     # format check, lint, build, smoke test, all tests
+```
+
+To reproduce the mutation run on a fresh clone: `git clone <repo> && cd task-manager && make mutation`, then open `reports/mutation/mutation.html`. To keep Stryker as a permanent dependency run `npm install -D @stryker-mutator/core@9.2.0 @stryker-mutator/jest-runner@9.2.0` and commit `package.json` and `package-lock.json`.
