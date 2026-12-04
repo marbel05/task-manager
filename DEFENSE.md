@@ -78,7 +78,7 @@ The implementation adds integration coverage for first keyed create, replay, pay
 
 ## 10. Testing, mutation analysis and test audit
 
-> Status of the figures in this section: the numbers marked **pending** must be taken from a real run of `make test` and `make mutation`. They were intentionally not filled in with estimates or with results of ad-hoc tools, because the environment in which this section was written had no access to the npm registry (Jest, better-sqlite3 and Stryker could not be installed).
+> Status of the figures: all numbers in this section come from real runs (`npm run test:all` on Windows and Linux, V8 coverage, Stryker 9.2.0 on Windows). The first Stryker run was done before the `SQLITE_LOCKED` test was added; the score after the fix is an expectation until `make mutation` is repeated.
 
 ### 10.1 Implemented test levels
 
@@ -86,39 +86,42 @@ The implementation adds integration coverage for first keyed create, replay, pay
 | --- | --- | --- |
 | Unit | `tests/unit/` | Validation (all branches and boundaries), service (delegation, result contract, logging), controller (HTTP status mapping, `Idempotency-Key` header contract), repository policy (retry limits, which errors are retried, idempotency contract, merge semantics), logger, shutdown, bootstrap, database setup. |
 | Integration | `tests/integration/` | Real HTTP through supertest against a real SQLite database: CRUD, status codes (400/404/409/413/500/503), transaction rollback, `SQLITE_BUSY` through a second connection, persistence in a temporary file database, idempotency (replay, conflict, scope, concurrency), log safety. |
-| E2E | `tests/e2e/` | A real server process: end-to-end CRUD over HTTP and graceful shutdown. |
+| E2E | `tests/e2e/` | A real server process: end-to-end CRUD over HTTP and shutdown on SIGTERM (graceful exit code and log are asserted on POSIX only: Windows has no real SIGTERM). |
 | Prototype | `tests/prototypes/` | The static prototype and its independence from the real application. |
 
 Repository unit tests that use a recording fake database check the *policy* (how many attempts, which errors, which arguments reach SQL). Atomicity and rollback are verified only against real SQLite in the integration tests; the fake database is never used as evidence of rollback.
 
 ### 10.2 Coverage
 
-Run `npx jest tests/unit --coverage --collectCoverageFrom='src/{validation,services,repositories,controllers}/*.js'` (through `node scripts/run-jest.js` in this project).
+Command (through `node scripts/run-jest.js` in this project):
+
+`node scripts/run-jest.js tests/unit --coverage --coverageProvider=v8 --collectCoverageFrom='src/{validation,services,repositories,controllers}/*.js'`
+
+Measured on the unit tests (337 tests) with the V8 coverage provider:
 
 | Module | Statements | Branches | Functions | Lines |
 | --- | --- | --- | --- | --- |
-| `src/validation/task.validation.js` | pending | pending | pending | pending |
-| `src/services/task.service.js` | pending | pending | pending | pending |
-| `src/repositories/task.repository.js` | pending | pending | pending | pending |
+| `src/validation/task.validation.js` | 100 % | 100 % | 100 % | 100 % |
+| `src/services/task.service.js` | 100 % | 100 % | 100 % | 100 % |
+| `src/repositories/task.repository.js` | 100 % | 100 % | 100 % | 100 % |
+| `src/controllers/task.controller.js` | 100 % | 100 % | 100 % | 100 % |
 
-`task.validation.js` is the module chosen for exhaustive branch work: every branch of `isValidDeadline`, `validateTaskId`, `validateStatusFilter`, `validateCreateTask` and `validateUpdateTask` has a dedicated positive, negative or boundary case. Line coverage alone is not enough here: a line such as `data.status ?? 'todo'` is fully covered by one test while its `null`, `undefined` and invalid-value branches stay untested, which is why branch coverage is reported separately.
+`task.validation.js` is the module chosen for exhaustive branch work: every branch of `isValidDeadline`, `validateTaskId`, `validateStatusFilter`, `validateCreateTask` and `validateUpdateTask` has a dedicated positive, negative or boundary case. Line coverage alone is not enough here: a line such as `data.status ?? 'todo'` is fully covered by one test while its `null`, `undefined` and invalid-value branches stay untested, which is why branch coverage is reported separately. 100 % coverage does not mean 100 % verified: the mutation run below found a behaviour that was executed but not asserted (see the `SQLITE_LOCKED` gap).
 
 ### 10.3 Mutation testing with Stryker
 
-Mutated files: `task.validation.js`, `task.service.js`, `task.repository.js`. Test runner: Jest (`tests/unit/**`), `coverageAnalysis: perTest`, reports `reports/mutation/mutation.html` and `reports/mutation/mutation.json`.
+Stryker 9.2.0, mutated files: `task.validation.js`, `task.service.js`, `task.repository.js`. Test runner: `command` (`node scripts/run-jest.js tests/unit`, 337 unit tests), `coverageAnalysis: off`, reports `reports/mutation/mutation.html` and `reports/mutation/mutation.json`. The built-in Jest runner finds no tests in this ESM project, hence the command runner.
+
+First real run (425 mutants, about 22 minutes), before the added test:
 
 | Module | Killed | Survived | Timeout | Error | No Coverage | Mutation score |
 | --- | --- | --- | --- | --- | --- | --- |
-| `task.validation.js` | pending | pending | pending | pending | pending | pending |
-| `task.service.js` | pending | pending | pending | pending | pending | pending |
-| `task.repository.js` | pending | pending | pending | pending | pending | pending |
-| **Total** | pending | pending | pending | pending | pending | pending |
+| `task.validation.js` | 216 | 3 | 2 | 0 | 0 | 98.64 % |
+| `task.service.js` | 58 | 1 | 0 | 0 | 0 | 98.31 % |
+| `task.repository.js` | 138 | 3 | 4 | 0 | 0 | 97.93 % |
+| **Total** | **412** | **7** | **6** | **0** | **0** | **98.35 %** |
 
-Analysis of surviving mutants must be recorded here after the first real run, one entry per survivor, with one of three categories: real test gap (a test is added and Stryker is re-run), equivalent mutant (with an argument), or acceptable mutant. Candidates that are expected to be equivalent, and must be confirmed against the real report:
-
-- `getUTCMonth() !== month - 1` weakened in `isValidDeadline`: for months 1-12 an out-of-range day always changes the day of month (and an out-of-range month changes the year), so the month comparison is redundant.
-- `Number(match[4])` replaced by `String(match[4])` for hours, minutes and seconds: the values are only compared with `<=` against a number, and JavaScript converts the string back to the same number.
-- `ms > 0` in the synchronous delay: `Atomics.wait` with a zero timeout returns immediately, so waiting for 0 ms is observably the same as not waiting.
+Classification of the 7 survivors (details in `MUTATION_REPORT.md`): 1 real test gap (fixed by a new test), 6 equivalent mutants. After the fix the expected result is 413 killed, 6 survived, score 98.59 %; re-run `make mutation` to confirm.
 
 ### 10.4 Test audit: three situations where tests were green but a defect remained
 
@@ -145,4 +148,4 @@ make mutation   # installs Stryker when needed; runs mutation testing; writes re
 make verify     # format check, lint, build, smoke test, all tests
 ```
 
-To reproduce the mutation run on a fresh clone: `git clone <repo> && cd task-manager && make mutation`, then open `reports/mutation/mutation.html`. To keep Stryker as a permanent dependency run `npm install -D @stryker-mutator/core@9.2.0 @stryker-mutator/jest-runner@9.2.0` and commit `package.json` and `package-lock.json`.
+To reproduce the mutation run on a fresh clone: `git clone <repo> && cd task-manager && make mutation`, then open `reports/mutation/mutation.html`. To keep Stryker as a permanent dependency run `npm install -D @stryker-mutator/core@9.2.0` and commit `package.json` and `package-lock.json`.

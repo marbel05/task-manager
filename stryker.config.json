@@ -1,7 +1,10 @@
 {
   "$schema": "https://stryker-mutator.io/schema/stryker.config.json",
-  "testRunner": "jest",
-  "coverageAnalysis": "perTest",
+  "testRunner": "command",
+  "commandRunner": {
+    "command": "node scripts/run-jest.js tests/unit"
+  },
+  "coverageAnalysis": "off",
   "mutate": [
     "src/validation/task.validation.js",
     "src/services/task.service.js",
@@ -26,19 +29,10 @@
   "tempDirName": ".stryker-tmp",
   "cleanTempDir": true,
   "concurrency": 2,
+  "timeoutMS": 10000,
   "thresholds": {
     "high": 80,
     "low": 60,
     "break": null
-  },
-  "jest": {
-    "projectType": "custom",
-    "config": {
-      "testEnvironment": "node",
-      "testMatch": ["<rootDir>/tests/unit/**/*.test.js"],
-      "transform": {},
-      "resolver": "<rootDir>/scripts/jest-resolver.cjs"
-    }
-  },
-  "testRunnerNodeArgs": ["--experimental-vm-modules", "-r", "./scripts/jest-resolve-compat.cjs"]
+  }
 }

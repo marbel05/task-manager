@@ -10,7 +10,7 @@
 
 NPM := npm
 STRYKER_VERSION := 9.2.0
-STRYKER_PACKAGES := @stryker-mutator/core@$(STRYKER_VERSION) @stryker-mutator/jest-runner@$(STRYKER_VERSION)
+STRYKER_PACKAGES := @stryker-mutator/core@$(STRYKER_VERSION)
 
 # Re-run `npm ci` only when the manifest or the lock file changed (or node_modules is missing).
 node_modules/.package-lock.json: package.json package-lock.json
@@ -41,7 +41,7 @@ test: deps
 # To make it a permanent devDependency run:
 #   npm install -D $(STRYKER_PACKAGES)
 stryker-deps: deps
-	@if [ ! -x node_modules/.bin/stryker ] || [ ! -d node_modules/@stryker-mutator/jest-runner ]; then \
+	@if [ ! -x node_modules/.bin/stryker ]; then \
 	  echo "Installing Stryker $(STRYKER_VERSION) (not saved to package.json)"; \
 	  $(NPM) install --no-save $(STRYKER_PACKAGES); \
 	fi
