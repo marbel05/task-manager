@@ -3,7 +3,7 @@ import globals from 'globals';
 
 export default [
   {
-    ignores: ['node_modules/**', 'coverage/**', 'data/**'],
+    ignores: ['node_modules/**', 'coverage/**', 'data/**', '.stryker-tmp/**', 'reports/**'],
   },
   js.configs.recommended,
   {

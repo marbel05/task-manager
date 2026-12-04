@@ -197,15 +197,19 @@ describe('retry configuration', () => {
 });
 
 describe('which errors are retried', () => {
-  test.each(['SQLITE_BUSY', 'SQLITE_BUSY_SNAPSHOT', 'SQLITE_BUSY_RECOVERY', 'SQLITE_LOCKED'])(
-    'treats %s as a busy condition and retries a read',
-    (code) => {
-      const { db } = createFakeDb({ findById: { get: failTimes(1, busy(code), () => storedRow) } });
+  test.each([
+    'SQLITE_BUSY',
+    'SQLITE_BUSY_SNAPSHOT',
+    'SQLITE_BUSY_RECOVERY',
+    'SQLITE_LOCKED',
+    'SQLITE_LOCKED_SHAREDCACHE',
+    'SQLITE_LOCKED_VTAB',
+  ])('treats %s as a busy condition and retries a read', (code) => {
+    const { db } = createFakeDb({ findById: { get: failTimes(1, busy(code), () => storedRow) } });
 
-      expect(makeRepository(db).findById(1)).toEqual(storedRow);
-      expect(sleeps).toEqual([20]);
-    },
-  );
+    expect(makeRepository(db).findById(1)).toEqual(storedRow);
+    expect(sleeps).toEqual([20]);
+  });
 
   test.each([
     ['a constraint violation', Object.assign(new Error('x'), { code: 'SQLITE_CONSTRAINT' })],
@@ -215,6 +219,10 @@ describe('which errors are retried', () => {
     [
       'a code that only contains the busy prefix',
       Object.assign(new Error('x'), { code: 'X_SQLITE_BUSY' }),
+    ],
+    [
+      'a code that only contains the locked name as a suffix',
+      Object.assign(new Error('x'), { code: 'X_SQLITE_LOCKED' }),
     ],
   ])('does not retry %s and wraps it as DatabaseError', (_label, error) => {
     const { db, called } = createFakeDb({ findAll: { all: failTimes(99, error, () => []) } });

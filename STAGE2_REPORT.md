@@ -76,7 +76,7 @@ npm ci
 npm run format && npm run lint
 make test                                            # перший справжній прогін
 make mutation                                        # Stryker; звіти в reports/mutation/
-npm install -D @stryker-mutator/core@9.2.0 @stryker-mutator/jest-runner@9.2.0   # зробити залежності постійними
+npm install -D @stryker-mutator/core@9.2.0   # зробити залежності постійними
 ```
 
 Після цього заповніть клітинки `pending` у розділі 10 `DEFENSE.md` фактичними числами з виводу Jest і `reports/mutation/mutation.json`
