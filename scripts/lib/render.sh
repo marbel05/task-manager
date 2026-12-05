@@ -76,11 +76,17 @@ get_sha() {
   curl --fail --silent --show-error --max-time 15 "$1/version" | json_get "j.sha"
 }
 
-# wait_ready <origin> [attempts] [delay]: free instances need time to pull and start.
-wait_ready() {
-  local origin="$1" attempts="${2:-60}" delay="${3:-10}" i
+# wait_for_release <origin> <expected-sha> [attempts] [delay]
+# Render keeps the OLD instance serving while the new one starts, so a healthy /health
+# proves nothing. Wait until /version reports exactly the release SHA.
+LAST_SEEN_SHA=""
+wait_for_release() {
+  local origin="$1" expected="$2" attempts="${3:-60}" delay="${4:-10}" i
   for i in $(seq 1 "$attempts"); do
-    if check_health "$origin" 2>/dev/null; then return 0; fi
+    if check_health "$origin" 2>/dev/null; then
+      LAST_SEEN_SHA="$(get_sha "$origin" 2>/dev/null || true)"
+      if [[ "$LAST_SEEN_SHA" == "$expected" ]]; then return 0; fi
+    fi
     sleep "$delay"
   done
   return 1
