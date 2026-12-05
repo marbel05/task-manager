@@ -10,6 +10,9 @@ export function createShutdownHandler({
   let shuttingDown = false;
 
   function closeDatabase() {
+    if (typeof db?.end === 'function') {
+      return db.end();
+    }
     if (db?.open) {
       db.close();
     }
@@ -30,7 +33,7 @@ export function createShutdownHandler({
         server.closeIdleConnections?.();
       });
 
-      closeDatabase();
+      await closeDatabase();
       clearTimeout(forceExit);
       logger.info('Shutdown completed', { signal });
       exit(0);
@@ -39,7 +42,7 @@ export function createShutdownHandler({
       logger.error('Shutdown failed', { signal, error });
 
       try {
-        closeDatabase();
+        await closeDatabase();
       } catch (closeError) {
         logger.error('Database close failed', { error: closeError });
       }

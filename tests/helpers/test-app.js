@@ -7,7 +7,12 @@ import { createLogger } from '../../src/logging/logger.js';
  * collects records instead of printing them.
  * `lines` holds the raw output lines, `logs` the parsed records.
  */
-export function createTestContext({ level = 'debug', db = createDatabase(':memory:') } = {}) {
+export function createTestContext({
+  level = 'debug',
+  db = createDatabase(':memory:'),
+  healthCheck,
+  version,
+} = {}) {
   const logs = [];
   const lines = [];
   const logger = createLogger({
@@ -17,7 +22,7 @@ export function createTestContext({ level = 'debug', db = createDatabase(':memor
       logs.push(JSON.parse(line));
     },
   });
-  const app = createApplication({ db, logger });
+  const app = createApplication({ db, logger, healthCheck, version });
 
   return {
     app,

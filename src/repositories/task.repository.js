@@ -1,3 +1,4 @@
+import { createPostgresTaskRepository } from './postgres-task.repository.js';
 import { createHash } from 'node:crypto';
 import {
   DatabaseBusyError,
@@ -21,6 +22,9 @@ function syncDelay(ms) {
 }
 
 export function createTaskRepository({ db, logger, retry = {} }) {
+  if (typeof db.query === 'function') {
+    return createPostgresTaskRepository({ db, logger });
+  }
   const log = logger.child({ layer: 'repository' });
   const maxAttempts = Math.max(1, Math.min(5, retry.maxAttempts ?? 3));
   const baseDelayMs = Math.max(0, Math.min(250, retry.baseDelayMs ?? 20));

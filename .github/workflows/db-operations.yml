@@ -1,0 +1,51 @@
+name: Database operations
+
+# Data migrations, seed and index creation run as a one-off machine inside Fly.io.
+# This runner has NO database credentials: it only calls the Fly API.
+on:
+  workflow_dispatch:
+    inputs:
+      environment:
+        description: Target environment
+        required: true
+        type: choice
+        options: [staging, production]
+      operation:
+        description: Explicit database operation
+        required: true
+        type: choice
+        options: [data-migrate, seed, indexes]
+      image_sha:
+        description: Full commit SHA of an image already published by CD
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+concurrency:
+  group: db-operations-${{ inputs.environment }}
+  cancel-in-progress: false
+
+jobs:
+  operate:
+    runs-on: ubuntu-latest
+    timeout-minutes: 150
+    environment: ${{ inputs.environment }}
+    steps:
+      - name: Checkout selected revision
+        uses: actions/checkout@v4
+
+      - name: Install Fly CLI
+        uses: superfly/flyctl-actions/setup-flyctl@1.5
+        with:
+          version: 0.5.19
+
+      - name: Run operation inside Fly.io
+        env:
+          FLY_API_TOKEN: ${{ secrets.FLY_API_TOKEN }}
+          DEPLOY_ENV: ${{ inputs.environment }}
+          OPERATION: ${{ inputs.operation }}
+          ACTIVE_COLOR: ${{ inputs.environment == 'production' && vars.PROD_ACTIVE_COLOR || vars.STAGING_ACTIVE_COLOR }}
+          IMAGE: ghcr.io/${{ github.repository }}:${{ inputs.image_sha }}
+        run: bash scripts/run-db-operation.sh

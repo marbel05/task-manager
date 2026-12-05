@@ -1,45 +1,104 @@
 name: CI
 
 on:
-  push:
-    branches:
-      - main
-      - 'feature/**'
   pull_request:
-    branches:
-      - main
+    branches: [main]
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+  pull-requests: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
 
 jobs:
-  quality-checks:
+  quality:
+    name: quality / required
     runs-on: ubuntu-latest
-
+    timeout-minutes: 25
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_USER: task_manager
+          POSTGRES_PASSWORD: task_manager_ci
+          POSTGRES_DB: task_manager
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U task_manager -d task_manager"
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
     steps:
-      - name: Checkout repository
+      - name: Checkout
         uses: actions/checkout@v4
 
-      - name: Setup Node.js
+      - name: Set up Node.js 24
         uses: actions/setup-node@v4
         with:
           node-version: 24
           cache: npm
 
-      - name: Install dependencies
+      - name: Install locked dependencies
         run: npm ci
 
-      - name: Check formatting
+      - name: Prettier
         run: npm run format:check
 
-      - name: Run ESLint
+      - name: ESLint
         run: npm run lint
 
       - name: Build
         run: npm run build
 
-      - name: Run smoke tests
+      - name: Unit tests
+        run: npm run test:unit
+
+      - name: Integration tests
+        run: npm run test:integration
+
+      - name: E2E tests
+        run: npm run test:e2e
+
+      - name: Smoke tests
         run: npm run test:smoke
 
-      - name: Run tests
-        run: npm test
-
-      - name: Run static prototype tests
+      - name: Prototype regression tests
         run: npm run test:prototype
+
+      - name: PostgreSQL migrations, seed, indexes and HTTP tests
+        env:
+          DATABASE_URL: postgresql://task_manager:task_manager_ci@localhost:5432/task_manager
+          APP_VERSION: ci-test
+        run: npm run test:postgres
+
+      - name: Validate PR title
+        if: github.event_name == 'pull_request'
+        env:
+          PR_TITLE: ${{ github.event.pull_request.title }}
+        run: node scripts/check-conventional-commit.js "$PR_TITLE"
+
+      - name: Validate every PR commit message
+        if: github.event_name == 'pull_request'
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: gh api --paginate --slurp "repos/$GITHUB_REPOSITORY/pulls/${{ github.event.pull_request.number }}/commits" | node scripts/check-pr-commits.js
+
+      - name: Validate direct main push commit message
+        if: github.event_name == 'push'
+        run: |
+          git log -1 --format=%s > "$RUNNER_TEMP/commit-message.txt"
+          node scripts/check-conventional-commit.js "$RUNNER_TEMP/commit-message.txt"
+
+      - name: Validate deployment shell scripts
+        run: |
+          for script in scripts/*.sh; do
+            bash -n "$script"
+          done
+
+      - name: Build Docker image
+        run: docker build --pull --tag task-manager:ci .
