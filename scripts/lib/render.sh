@@ -62,6 +62,7 @@ deploy_slot() {
     render_api POST "/services/${id}/deploys" "$(IMG="$image" node -e "process.stdout.write(JSON.stringify({imageUrl:process.env.IMG}))")" >/dev/null \
       || { echo "Render could not start a deploy of $name" >&2; return 1; }
   fi
+  SLOT_ID="$id"
   render_service_origin "$id"
 }
 
@@ -75,10 +76,17 @@ get_sha() {
   curl --fail --silent --show-error --max-time 15 "$1/version" | json_get "j.sha"
 }
 
+render_last_deploy_status() {
+  render_api GET "/services/$1/deploys?limit=1" 2>/dev/null | json_get "j[0]&&j[0].deploy&&j[0].deploy.status"
+}
+
 # wait_for_release <origin> <expected-sha> [attempts] [delay]
 # Render keeps the OLD instance serving while the new one starts, so a healthy /health
-# proves nothing. Wait until /version reports exactly the release SHA.
+# proves nothing. Wait until /version reports exactly the release SHA, show progress, and
+# stop early when Render itself reports that the deploy failed.
+SLOT_ID=""
 LAST_SEEN_SHA=""
+LAST_DEPLOY_STATUS=""
 wait_for_release() {
   local origin="$1" expected="$2" attempts="${3:-60}" delay="${4:-10}" i
   for i in $(seq 1 "$attempts"); do
@@ -86,6 +94,12 @@ wait_for_release() {
       LAST_SEEN_SHA="$(get_sha "$origin" 2>/dev/null || true)"
       if [[ "$LAST_SEEN_SHA" == "$expected" ]]; then return 0; fi
     fi
+    LAST_DEPLOY_STATUS=""
+    if [[ -n "$SLOT_ID" ]]; then LAST_DEPLOY_STATUS="$(render_last_deploy_status "$SLOT_ID" || true)"; fi
+    echo "waiting ($i/$attempts): version='${LAST_SEEN_SHA}' render-deploy='${LAST_DEPLOY_STATUS}'" >&2
+    case "$LAST_DEPLOY_STATUS" in
+      build_failed|update_failed|pre_deploy_failed|canceled|deactivated) return 2 ;;
+    esac
     sleep "$delay"
   done
   return 1
