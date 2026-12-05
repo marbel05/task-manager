@@ -12,6 +12,7 @@ function createCommandMocks({
   previousHealth = 'ok',
   versionSha = 'release-sha',
   existing = 'task-manager-staging-green,task-manager-staging-blue',
+  deployFail = '0',
 } = {}) {
   const directory = mkdtempSync(path.join(os.tmpdir(), 'task-manager-deploy-test-'));
   const bin = path.join(directory, 'bin');
@@ -51,6 +52,8 @@ if [[ "$url" == https://api.render.com/* ]]; then
   elif [[ "$method" == "GET" && "$path" == /services/srv-* ]]; then
     name="\${path#/services/srv-}"
     printf '{"serviceDetails":{"url":"https://%s.onrender.com"}}' "$name"
+  elif [[ "$method" == "POST" && "$path" == */deploys && "$MOCK_DEPLOY_FAIL" == "1" ]]; then
+    echo 'curl: (22) The requested URL returned error: 403' >&2; exit 22
   elif [[ "$method" == "POST" && "$path" == /services ]]; then
     name="$(printf '%s' "$body" | sed -n 's/.*"name":"\\([^"]*\\)".*/\\1/p')"
     printf '{"service":{"id":"srv-%s","name":"%s"}}' "$name" "$name"
@@ -99,6 +102,7 @@ if [[ "$1 $2" == "variable get" ]]; then printf 'blue\\n'; fi
       PATH: `${bin}${path.delimiter}${process.env.PATH}`,
       MOCK_LOG: log,
       MOCK_EXISTING: existing,
+      MOCK_DEPLOY_FAIL: deployFail,
       MOCK_CANDIDATE_HEALTH: candidateHealth,
       MOCK_PREVIOUS_HEALTH: previousHealth,
       MOCK_VERSION_SHA: versionSha,
@@ -204,6 +208,29 @@ describePosix('blue-green deployment and rollback scripts (Render API)', () => {
       expect(candidateVersion).toBeGreaterThan(candidateHealth);
       expect(workerSwitch).toBeGreaterThan(candidateVersion);
       expect(activeColorWrite).toBeGreaterThan(workerSwitch);
+    } finally {
+      mock.cleanup();
+    }
+  });
+
+  shellTest('aborts without switching traffic when Render rejects the deploy', () => {
+    const mock = createCommandMocks({ deployFail: '1' });
+    try {
+      const result = runScript('deploy-blue-green.sh', mock.env);
+      expect(result.status).not.toBe(0);
+      const calls = readFileSync(mock.log, 'utf8');
+      expect(calls).not.toContain('npx --yes wrangler@4 deploy');
+      expect(calls).not.toContain('gh variable set STAGING_ACTIVE_COLOR');
+    } finally {
+      mock.cleanup();
+    }
+  });
+
+  shellTest('never writes environment variables of an existing service', () => {
+    const mock = createCommandMocks();
+    try {
+      expect(runScript('deploy-blue-green.sh', mock.env).status).toBe(0);
+      expect(readFileSync(mock.log, 'utf8')).not.toContain('env-vars');
     } finally {
       mock.cleanup();
     }
