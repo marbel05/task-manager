@@ -22,3 +22,10 @@ Create a branch `audit/broken-ci`, apply `scripts/audit-ci.js`-style breakages (
 - Failed step names: `<Prettier / ESLint / Build / Unit tests / Validate PR title>`
 - Then a fixed PR showing green and merge enabled: `<paste>`
 - Staging check: `curl https://<worker>.workers.dev/version` returns the merge commit SHA
+
+## 3. Результати прогону на GitHub
+
+- Червоний PR (навмисні порушення): https://github.com/marbel05/task-manager/pull/9
+- Результат: `quality / required` червоний, перший збій на кроці Prettier, наступні кроки пропущені, кнопка Squash and merge заблокована.
+- Staging: https://task-manager-staging-router.asya12052016-020.workers.dev
+- Перевірка `/version`: `sha` дорівнює SHA задеплоєного коміту `6b35af4ddfc2012e8f65c9f07951a91065b5f2a8` (збігається з `git rev-parse HEAD`).

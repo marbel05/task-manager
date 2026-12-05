@@ -188,3 +188,7 @@ The REST API, SQLite data layer with transactions and an early database check at
 2. Run `npm run check` before submitting changes.
 3. Push the branch to GitHub and open a Pull Request targeting `main`.
 4. Review the changes and merge the Pull Request after successful checks.
+
+## Staging
+
+Публічна адреса: https://task-manager-staging-router.asya12052016-020.workers.dev (`/health`, `/version`).
