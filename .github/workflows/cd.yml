@@ -64,6 +64,8 @@ jobs:
         with:
           context: .
           push: true
+          build-args: |
+            APP_VERSION=${{ github.event.workflow_run.head_sha || github.sha }}
           tags: ghcr.io/${{ github.repository }}:${{ github.event.workflow_run.head_sha || github.sha }}
           labels: |
             org.opencontainers.image.revision=${{ github.event.workflow_run.head_sha || github.sha }}

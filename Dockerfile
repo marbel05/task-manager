@@ -9,7 +9,8 @@ COPY scripts/prepare-hooks.js ./scripts/prepare-hooks.js
 RUN npm ci --omit=dev && npm cache clean --force
 
 FROM node:24-bookworm-slim AS runtime
-ENV NODE_ENV=production PORT=3000
+ARG APP_VERSION=development
+ENV NODE_ENV=production PORT=3000 APP_VERSION=$APP_VERSION
 WORKDIR /app
 COPY --from=dependencies --chown=node:node /app/node_modules ./node_modules
 COPY --chown=node:node package*.json ./
