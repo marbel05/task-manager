@@ -1,10 +1,15 @@
 #!/usr/bin/env bash
 set -euo pipefail
+cd "$(dirname "${BASH_SOURCE[0]}")/.."
 
+: "${RENDER_API_KEY:?Set RENDER_API_KEY}"
 : "${DEPLOY_ENV:?Set DEPLOY_ENV to staging or production}"
 : "${CF_ACCOUNT_ID:?Set CF_ACCOUNT_ID}"
 : "${CF_API_TOKEN:?Set CF_API_TOKEN}"
-: "${GH_TOKEN:?Set GH_TOKEN with actions:write permission}"
+: "${GH_TOKEN:?Set GH_TOKEN (fine-grained PAT with Variables read/write)}"
+
+# shellcheck source=lib/render.sh
+source scripts/lib/render.sh
 
 case "$DEPLOY_ENV" in
   staging) VAR_NAME=STAGING_ACTIVE_COLOR ;;
@@ -18,14 +23,16 @@ if [[ "$ACTIVE" == "blue" ]]; then PREVIOUS=green; elif [[ "$ACTIVE" == "green" 
   exit 2
 fi
 
-ACTIVE_ORIGIN="https://task-manager-${DEPLOY_ENV}-${ACTIVE}.fly.dev"
-PREVIOUS_ORIGIN="https://task-manager-${DEPLOY_ENV}-${PREVIOUS}.fly.dev"
+ACTIVE_ID="$(render_service_id "task-manager-${DEPLOY_ENV}-${ACTIVE}")"
+PREVIOUS_ID="$(render_service_id "task-manager-${DEPLOY_ENV}-${PREVIOUS}")"
+[[ -n "$ACTIVE_ID" && -n "$PREVIOUS_ID" ]] || { echo "Both slots must exist for a rollback" >&2; exit 1; }
+ACTIVE_ORIGIN="$(render_service_origin "$ACTIVE_ID")"
+PREVIOUS_ORIGIN="$(render_service_origin "$PREVIOUS_ID")"
 WORKER="task-manager-${DEPLOY_ENV}-router"
 
 # Never switch to a slot that is not responding successfully.
-HEALTH="$(curl --fail --silent --show-error --max-time 10 "$PREVIOUS_ORIGIN/health")"
-printf '%s' "$HEALTH" | node -e "let s='';process.stdin.on('data',d=>s+=d).on('end',()=>{if(JSON.parse(s).status!=='ok')process.exit(1)})"
-PREVIOUS_SHA="$(curl --fail --silent --show-error --max-time 10 "$PREVIOUS_ORIGIN/version" | node -e "let s='';process.stdin.on('data',d=>s+=d).on('end',()=>process.stdout.write(JSON.parse(s).sha||''))")"
+check_health "$PREVIOUS_ORIGIN" || { echo "Previous slot is unhealthy; rollback cancelled" >&2; exit 1; }
+PREVIOUS_SHA="$(get_sha "$PREVIOUS_ORIGIN")"
 if [[ -z "$PREVIOUS_SHA" ]]; then
   echo "Previous slot did not report a deployed SHA; rollback cancelled" >&2
   exit 1

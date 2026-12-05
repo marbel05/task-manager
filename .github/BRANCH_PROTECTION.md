@@ -32,11 +32,12 @@ Create the following **secrets separately in each environment**. Do not reuse th
 
 | Secret                  | Purpose                                                                                                                                                               |
 | ----------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `FLY_API_TOKEN`         | Fly.io deploy token limited to the relevant environment's app slots                                                                                                   |
+| `RENDER_API_KEY`        | Render API key (Account Settings → API Keys)                                                                                                                          |
+| `RENDER_OWNER_ID`       | Render owner id (`usr-...`)                                                                                                                                           |
 | `DATABASE_URL`          | TLS PostgreSQL connection string for that environment only                                                                                                            |
 | `CLOUDFLARE_API_TOKEN`  | Cloudflare token allowed to deploy the corresponding Worker                                                                                                           |
 | `CLOUDFLARE_ACCOUNT_ID` | Cloudflare account identifier                                                                                                                                         |
-| `ORIGIN_AUTH_TOKEN`     | Long random value shared by that environment's Worker and Fly app slots                                                                                               |
+| `ORIGIN_AUTH_TOKEN`     | Long random value shared by that environment's Worker and Render services                                                                                             |
 | `VARIABLES_TOKEN`       | Fine-grained PAT (this repository only; Variables: read/write, Actions variables) so CD can store the active color; `GITHUB_TOKEN` cannot write environment variables |
 
 Create these **environment variables**:
@@ -49,11 +50,11 @@ For a brand-new environment, leave the active-color variable unset: the first su
 ## GHCR and hosting prerequisites
 
 1. Enable GitHub Actions for the repository. CD uses its short-lived `GITHUB_TOKEN` with `packages: write`; CI has no package-write permission.
-2. Create four Fly.io apps in the intended organization: `task-manager-staging-blue`, `task-manager-staging-green`, `task-manager-production-blue`, and `task-manager-production-green`. The deploy script can create a missing candidate app if the token has permission.
+2. Render services `task-manager-staging-blue` and `task-manager-staging-green` (and the production pair) are created by the deploy script from the GHCR image; only `RENDER_API_KEY` and `RENDER_OWNER_ID` (the `usr-...` id from `GET /v1/owners`) are needed beforehand.
 3. Provision two independent managed PostgreSQL databases: one for staging and one for production. Require TLS, backups/PITR, and least-privilege application roles.
 4. Provision Cloudflare Workers named `task-manager-staging-router` and `task-manager-production-router`, using `deploy/cloudflare/worker.js`. Configure public `workers.dev` URLs or custom DNS routes.
-5. Make the GHCR package readable by Fly.io. The simplest setup for this public-source coursework project is public package visibility; otherwise configure Fly's private registry access before deployment.
-6. Configure the Worker secret `ORIGIN_AUTH_TOKEN` and the matching Fly secrets. The deployment script updates the Worker secret and candidate Fly app secret from the protected environment.
+5. Make the GHCR package public so Render can pull it without registry credentials.
+6. Configure the Worker secret `ORIGIN_AUTH_TOKEN` and the matching Render environment variable. The deployment script updates both from the protected environment.
 7. Initialize each active-color environment variable only after the corresponding initial slot and Worker origin are healthy.
 
-CI uses only its ephemeral PostgreSQL service container and does not receive GitHub Environment secrets, staging/production database URLs, Fly tokens, or Cloudflare tokens. CD passes the environment's database URL to Fly as an application secret; the GitHub runner does not connect to PostgreSQL.
+CI uses only its ephemeral PostgreSQL service container and does not receive GitHub Environment secrets, staging/production database URLs, Render keys, or Cloudflare tokens. CD passes the environment's database URL to Render as a service environment variable; the GitHub runner does not connect to PostgreSQL.

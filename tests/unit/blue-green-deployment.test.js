@@ -11,6 +11,7 @@ function createCommandMocks({
   candidateHealth = 'ok',
   previousHealth = 'ok',
   versionSha = 'release-sha',
+  existing = 'task-manager-staging-green,task-manager-staging-blue',
 } = {}) {
   const directory = mkdtempSync(path.join(os.tmpdir(), 'task-manager-deploy-test-'));
   const bin = path.join(directory, 'bin');
@@ -23,18 +24,41 @@ function createCommandMocks({
     chmodSync(filename, 0o755);
   };
 
-  writeMock(
-    'flyctl',
-    `#!/usr/bin/env bash
-printf 'flyctl %s\\n' "$*" >> "$MOCK_LOG"
-if [[ "$1 $2" == "apps list" ]]; then printf '[]\\n'; fi
-`,
-  );
+  // One curl mock serves both the Render API and the slots' /health and /version.
   writeMock(
     'curl',
     `#!/usr/bin/env bash
-url=""
-for arg in "$@"; do url="$arg"; done
+url=""; method="GET"; body=""
+while [[ $# -gt 0 ]]; do
+  case "$1" in
+    -X) method="$2"; shift 2 ;;
+    -d) body="$2"; shift 2 ;;
+    -H|--max-time) shift 2 ;;
+    -*) shift ;;
+    *) url="$1"; shift ;;
+  esac
+done
+if [[ "$url" == https://api.render.com/* ]]; then
+  printf 'curl %s %s\\n' "$method" "$url" >> "$MOCK_LOG"
+  path="\${url#https://api.render.com/v1}"
+  if [[ "$method" == "GET" && "$path" == /services\\?name=* ]]; then
+    name="\${path#/services?name=}"; name="\${name%%&*}"
+    if [[ ",$MOCK_EXISTING," == *",$name,"* ]]; then
+      printf '[{"service":{"id":"srv-%s","name":"%s"}}]' "$name" "$name"
+    else
+      printf '[]'
+    fi
+  elif [[ "$method" == "GET" && "$path" == /services/srv-* ]]; then
+    name="\${path#/services/srv-}"
+    printf '{"serviceDetails":{"url":"https://%s.onrender.com"}}' "$name"
+  elif [[ "$method" == "POST" && "$path" == /services ]]; then
+    name="$(printf '%s' "$body" | sed -n 's/.*"name":"\\([^"]*\\)".*/\\1/p')"
+    printf '{"service":{"id":"srv-%s","name":"%s"}}' "$name" "$name"
+  else
+    printf '{}'
+  fi
+  exit 0
+fi
 printf 'curl %s\\n' "$url" >> "$MOCK_LOG"
 if [[ "$url" == */health ]]; then
   if [[ "$url" == *task-manager-staging-blue* && "$MOCK_CANDIDATE_HEALTH" == "fail" ]]; then exit 22; fi
@@ -74,10 +98,12 @@ if [[ "$1 $2" == "variable get" ]]; then printf 'blue\\n'; fi
       ...process.env,
       PATH: `${bin}${path.delimiter}${process.env.PATH}`,
       MOCK_LOG: log,
+      MOCK_EXISTING: existing,
       MOCK_CANDIDATE_HEALTH: candidateHealth,
       MOCK_PREVIOUS_HEALTH: previousHealth,
       MOCK_VERSION_SHA: versionSha,
-      FLY_API_TOKEN: 'test-fly-token',
+      RENDER_API_KEY: 'test-render-key',
+      RENDER_OWNER_ID: 'usr-test',
       DATABASE_URL: 'postgresql://example.invalid/test',
       GHCR_IMAGE: 'ghcr.io/example/task-manager:release-sha',
       RELEASE_SHA: 'release-sha',
@@ -116,12 +142,12 @@ function runScript(script, env) {
 // Windows (WSL/Git Bash) cannot run them reliably, so they run on Linux/macOS and in CI.
 const describePosix = process.platform === 'win32' ? describe.skip : describe;
 
-describePosix('blue-green deployment and rollback scripts', () => {
+describePosix('blue-green deployment and rollback scripts (Render API)', () => {
   const shellTest =
     spawnSync('bash', ['--version'], { stdio: 'ignore' }).status === 0 ? test : test.skip;
 
   shellTest('bootstraps the first blue slot when no active color exists', () => {
-    const mock = createCommandMocks();
+    const mock = createCommandMocks({ existing: '' });
     try {
       const result = runScript('deploy-blue-green.sh', {
         ...mock.env,
@@ -129,14 +155,14 @@ describePosix('blue-green deployment and rollback scripts', () => {
       });
       expect(result.status).toBe(0);
       const calls = readFileSync(mock.log, 'utf8').trim().split('\n');
-      expect(
-        calls.some((line) => line.includes('flyctl apps create task-manager-staging-blue')),
-      ).toBe(true);
+      expect(calls.some((line) => line === 'curl POST https://api.render.com/v1/services')).toBe(
+        true,
+      );
       const health = calls.findIndex((line) =>
-        line.includes('curl https://task-manager-staging-blue.fly.dev/health'),
+        line.includes('curl https://task-manager-staging-blue.onrender.com/health'),
       );
       const version = calls.findIndex((line) =>
-        line.includes('curl https://task-manager-staging-blue.fly.dev/version'),
+        line.includes('curl https://task-manager-staging-blue.onrender.com/version'),
       );
       const worker = calls.findIndex((line) => line.includes('npx --yes wrangler@4 deploy'));
       expect(health).toBeGreaterThan(-1);
@@ -158,17 +184,23 @@ describePosix('blue-green deployment and rollback scripts', () => {
       const result = runScript('deploy-blue-green.sh', mock.env);
       expect(result.status).toBe(0);
       const calls = readFileSync(mock.log, 'utf8').trim().split('\n');
+      const deployCall = calls.findIndex(
+        (line) =>
+          line ===
+          'curl POST https://api.render.com/v1/services/srv-task-manager-staging-blue/deploys',
+      );
       const candidateHealth = calls.findIndex((line) =>
-        line.includes('curl https://task-manager-staging-blue.fly.dev/health'),
+        line.includes('curl https://task-manager-staging-blue.onrender.com/health'),
       );
       const candidateVersion = calls.findIndex((line) =>
-        line.includes('curl https://task-manager-staging-blue.fly.dev/version'),
+        line.includes('curl https://task-manager-staging-blue.onrender.com/version'),
       );
       const workerSwitch = calls.findIndex((line) => line.includes('npx --yes wrangler@4 deploy'));
       const activeColorWrite = calls.findIndex((line) =>
         line.includes('gh variable set STAGING_ACTIVE_COLOR'),
       );
-      expect(candidateHealth).toBeGreaterThan(-1);
+      expect(deployCall).toBeGreaterThan(-1);
+      expect(candidateHealth).toBeGreaterThan(deployCall);
       expect(candidateVersion).toBeGreaterThan(candidateHealth);
       expect(workerSwitch).toBeGreaterThan(candidateVersion);
       expect(activeColorWrite).toBeGreaterThan(workerSwitch);
@@ -183,7 +215,7 @@ describePosix('blue-green deployment and rollback scripts', () => {
       const result = runScript('deploy-blue-green.sh', mock.env);
       expect(result.status).not.toBe(0);
       const calls = readFileSync(mock.log, 'utf8');
-      expect(calls).toContain('curl https://task-manager-staging-green.fly.dev/health');
+      expect(calls).toContain('curl https://task-manager-staging-green.onrender.com/health');
       expect(calls).not.toContain('npx --yes wrangler@4 deploy');
       expect(calls).not.toContain('gh variable set STAGING_ACTIVE_COLOR');
     } finally {
@@ -197,7 +229,7 @@ describePosix('blue-green deployment and rollback scripts', () => {
       const result = runScript('deploy-blue-green.sh', mock.env);
       expect(result.status).not.toBe(0);
       const calls = readFileSync(mock.log, 'utf8');
-      expect(calls).toContain('curl https://task-manager-staging-blue.fly.dev/version');
+      expect(calls).toContain('curl https://task-manager-staging-blue.onrender.com/version');
       expect(calls).not.toContain('npx --yes wrangler@4 deploy');
       expect(calls).not.toContain('gh variable set STAGING_ACTIVE_COLOR');
     } finally {
@@ -215,10 +247,10 @@ describePosix('blue-green deployment and rollback scripts', () => {
       expect(result.status).toBe(0);
       const calls = readFileSync(mock.log, 'utf8').trim().split('\n');
       const targetHealth = calls.findIndex((line) =>
-        line.includes('curl https://task-manager-staging-green.fly.dev/health'),
+        line.includes('curl https://task-manager-staging-green.onrender.com/health'),
       );
       const targetVersion = calls.findIndex((line) =>
-        line.includes('curl https://task-manager-staging-green.fly.dev/version'),
+        line.includes('curl https://task-manager-staging-green.onrender.com/version'),
       );
       const workerSwitch = calls.findIndex((line) => line.includes('npx --yes wrangler@4 deploy'));
       expect(targetHealth).toBeGreaterThan(-1);
@@ -240,7 +272,7 @@ describePosix('blue-green deployment and rollback scripts', () => {
       const result = runScript('rollback.sh', mock.env);
       expect(result.status).not.toBe(0);
       const calls = readFileSync(mock.log, 'utf8');
-      expect(calls).toContain('curl https://task-manager-staging-green.fly.dev/health');
+      expect(calls).toContain('curl https://task-manager-staging-green.onrender.com/health');
       expect(calls).not.toContain('npx --yes wrangler@4 deploy');
       expect(calls).not.toContain('gh variable set STAGING_ACTIVE_COLOR');
     } finally {
