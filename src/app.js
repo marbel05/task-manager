@@ -3,13 +3,14 @@ import { createErrorHandler, notFoundHandler } from './middleware/error-handler.
 import { createRequestContextMiddleware, restoreContext } from './middleware/request-context.js';
 import { createRequestLogger } from './middleware/request-logger.js';
 import { createTaskRouter } from './routes/task.routes.js';
+import { resolveVersion } from './config/version.js';
 
 export function createApp({
   logger,
   taskController,
   requestContext = createRequestContextMiddleware(),
   healthDetails = {},
-  version = process.env.APP_VERSION || 'development',
+  version = resolveVersion(),
   healthCheck,
 }) {
   const app = express();

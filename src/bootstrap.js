@@ -1,3 +1,4 @@
+import { resolveVersion } from './config/version.js';
 import { createDatabase, createPostgresDatabase, verifyDatabase } from './config/database.js';
 import { runMigrations } from './config/migrate.js';
 import { createApplication } from './container.js';
@@ -20,7 +21,7 @@ export async function startServer({ port = 3000, databasePath, logger }) {
       const app = createApplication({
         db,
         logger,
-        version: process.env.APP_VERSION || 'development',
+        version: resolveVersion(),
         healthCheck: () => verifyDatabase(db),
       });
       const server = await listen(app, port);

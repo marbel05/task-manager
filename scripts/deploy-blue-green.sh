@@ -50,8 +50,9 @@ if [[ -z "$ACTIVE" ]]; then
   fi
   ORIGIN="$(deploy_slot "task-manager-${DEPLOY_ENV}-${COLOR}" "$GHCR_IMAGE")"
   [[ -n "$ORIGIN" ]] || { echo "No origin returned for the initial slot" >&2; exit 1; }
+  SLOT_ID="$(render_service_id "task-manager-${DEPLOY_ENV}-${COLOR}")"
   if ! wait_for_release "$ORIGIN" "$RELEASE_SHA"; then
-    echo "Initial slot never reported $RELEASE_SHA (last seen: '${LAST_SEEN_SHA}')" >&2
+    echo "Initial slot never reported $RELEASE_SHA (last seen: '${LAST_SEEN_SHA}', Render deploy status: '${LAST_DEPLOY_STATUS}')" >&2
     exit 1
   fi
   # Create the Worker first; its secret can only be attached to an existing script.
@@ -80,12 +81,13 @@ check_health "$ACTIVE_ORIGIN" || { echo "Active slot $ACTIVE_NAME is unhealthy; 
 
 NEXT_ORIGIN="$(deploy_slot "$NEXT_NAME" "$GHCR_IMAGE")"
 [[ -n "$NEXT_ORIGIN" ]] || { echo "No origin returned for $NEXT_NAME" >&2; exit 1; }
+SLOT_ID="$(render_service_id "$NEXT_NAME")"
 
 # The candidate gets no traffic: only the Worker's origin decides who is public.
 # Free instances start slowly and the old instance keeps answering until the new one is
 # live, so wait for the exact release SHA instead of just a healthy response.
 if ! wait_for_release "$NEXT_ORIGIN" "$RELEASE_SHA"; then
-  echo "Candidate $NEXT_NAME did not report $RELEASE_SHA (last seen: '${LAST_SEEN_SHA}'); traffic remains on $ACTIVE_NAME" >&2
+  echo "Candidate $NEXT_NAME did not report $RELEASE_SHA (last seen: '${LAST_SEEN_SHA}', Render deploy status: '${LAST_DEPLOY_STATUS}'); traffic remains on $ACTIVE_NAME" >&2
   exit 1
 fi
 

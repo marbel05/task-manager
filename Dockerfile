@@ -15,6 +15,7 @@ WORKDIR /app
 COPY --from=dependencies --chown=node:node /app/node_modules ./node_modules
 COPY --chown=node:node package*.json ./
 COPY --chown=node:node src ./src
+RUN echo "$APP_VERSION" > /app/BUILD_SHA
 RUN mkdir -p /app/data && chown node:node /app/data
 USER node
 EXPOSE 3000

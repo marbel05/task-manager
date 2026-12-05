@@ -49,6 +49,8 @@ if [[ "$url" == https://api.render.com/* ]]; then
     else
       printf '[]'
     fi
+  elif [[ "$method" == "GET" && "$path" == */deploys\\?limit=1 ]]; then
+    printf '[{"deploy":{"status":"live"}}]'
   elif [[ "$method" == "GET" && "$path" == /services/srv-* ]]; then
     name="\${path#/services/srv-}"
     printf '{"serviceDetails":{"url":"https://%s.onrender.com"}}' "$name"
