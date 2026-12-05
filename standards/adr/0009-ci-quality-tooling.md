@@ -15,7 +15,7 @@ Merging must be impossible without a green pipeline that checks style, lint, bui
 - **Postgres** tests use a service container created per run, so hosted data is never touched.
 - **Conventional Commits** are checked by a small in-repo script (`scripts/check-conventional-commit.js`) instead of commitlint: no extra dependency tree, same script used by the Husky hook and by CI (PR title, every PR commit, direct push). Squash/rebase merging keeps `main` messages valid.
 - **GitHub Actions** is used because the repository is on GitHub and branch protection can require its checks directly. Alternatives (GitLab CI, Jenkins) need a second system and a separate way to block merges.
-- **No SSH, no database credentials in CI.** Deployment uses the Fly and Cloudflare APIs (ADR 0007); migrations run in the container (ADR 0008).
+- **No SSH, no database credentials in CI.** Deployment uses the Render and Cloudflare APIs (ADR 0007); migrations run in the container (ADR 0008).
 
 ## Consequences
 

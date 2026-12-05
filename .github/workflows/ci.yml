@@ -96,7 +96,7 @@ jobs:
 
       - name: Validate deployment shell scripts
         run: |
-          for script in scripts/*.sh; do
+          for script in scripts/*.sh scripts/lib/*.sh; do
             bash -n "$script"
           done
 

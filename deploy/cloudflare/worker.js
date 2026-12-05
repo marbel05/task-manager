@@ -10,7 +10,7 @@ export default {
     } catch {
       return new Response('Invalid upstream configuration', { status: 503 });
     }
-    if (origin.protocol !== 'https:' || !origin.hostname.endsWith('.fly.dev')) {
+    if (origin.protocol !== 'https:' || !origin.hostname.endsWith('.onrender.com')) {
       return new Response('Invalid upstream configuration', { status: 503 });
     }
 

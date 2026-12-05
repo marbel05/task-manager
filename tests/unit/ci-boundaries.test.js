@@ -1,4 +1,4 @@
-import { readFileSync } from 'node:fs';
+import { readdirSync, readFileSync } from 'node:fs';
 import path from 'node:path';
 import { describe, expect, test } from '@jest/globals';
 import { fileURLToPath } from 'node:url';
@@ -9,7 +9,7 @@ const read = (file) => readFileSync(path.join(root, file), 'utf8');
 describe('CI/CD access boundaries', () => {
   test('CI workflow has no deployment or hosted-database secrets', () => {
     const ci = read('.github/workflows/ci.yml');
-    expect(ci).not.toMatch(/secrets\.(FLY|DATABASE|CLOUDFLARE|ORIGIN)/);
+    expect(ci).not.toMatch(/secrets\.(RENDER|DATABASE|CLOUDFLARE|ORIGIN)/);
     expect(ci).not.toMatch(/\bssh\b/i);
     expect(ci).toContain('quality / required');
   });
@@ -28,17 +28,26 @@ describe('CI/CD access boundaries', () => {
     }
   });
 
-  test('database operations workflow never receives DATABASE_URL or uses SSH', () => {
-    const ops = read('.github/workflows/db-operations.yml');
-    expect(ops).not.toMatch(/DATABASE_URL/);
-    expect(ops).not.toMatch(/\bssh\b/i);
-    expect(ops).toContain('run-db-operation.sh');
+  test('only the CD workflow receives the hosted DATABASE_URL, and none uses SSH', () => {
+    const dir = path.join(root, '.github/workflows');
+    for (const file of readdirSync(dir)) {
+      const text = readFileSync(path.join(dir, file), 'utf8');
+      expect(text).not.toMatch(/\bssh\b/i);
+      if (file !== 'cd.yml') {
+        expect(text).not.toMatch(/secrets\.DATABASE_URL/);
+      }
+    }
+    expect(readdirSync(dir)).not.toContain('db-operations.yml');
   });
 
-  test('deploy and operation scripts do not use SSH or a direct database client', () => {
-    for (const file of ['scripts/deploy-blue-green.sh', 'scripts/run-db-operation.sh']) {
+  test('deploy scripts do not use SSH or a direct database client', () => {
+    for (const file of [
+      'scripts/deploy-blue-green.sh',
+      'scripts/rollback.sh',
+      'scripts/lib/render.sh',
+    ]) {
       const script = read(file);
-      expect(script).not.toMatch(/flyctl ssh|\bssh\b|\bpsql\b/);
+      expect(script).not.toMatch(/\bssh\b|\bpsql\b/);
     }
   });
 

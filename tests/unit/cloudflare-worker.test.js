@@ -14,7 +14,7 @@ describe('Cloudflare blue-green router', () => {
     expect(response.status).toBe(503);
   });
 
-  test('rejects non-HTTPS or non-Fly origins', async () => {
+  test('rejects non-HTTPS or non-Render origins', async () => {
     const response = await worker.fetch(new Request('https://router.example/health'), {
       ACTIVE_ORIGIN: 'http://localhost:3000',
       ORIGIN_AUTH_TOKEN: 'test-token',
@@ -29,7 +29,7 @@ describe('Cloudflare blue-green router', () => {
     const response = await worker.fetch(
       new Request('https://router.example/api/tasks?status=todo'),
       {
-        ACTIVE_ORIGIN: 'https://task-manager-staging-blue.fly.dev',
+        ACTIVE_ORIGIN: 'https://task-manager-staging-blue.onrender.com',
         ORIGIN_AUTH_TOKEN: 'test-token',
       },
     );
@@ -37,7 +37,7 @@ describe('Cloudflare blue-green router', () => {
     expect(response.status).toBe(200);
     const [upstreamRequest] = globalThis.fetch.mock.calls[0];
     expect(upstreamRequest.url).toBe(
-      'https://task-manager-staging-blue.fly.dev/api/tasks?status=todo',
+      'https://task-manager-staging-blue.onrender.com/api/tasks?status=todo',
     );
     expect(upstreamRequest.headers.get('X-Origin-Token')).toBe('test-token');
   });

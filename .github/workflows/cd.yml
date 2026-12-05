@@ -69,14 +69,10 @@ jobs:
             org.opencontainers.image.revision=${{ github.event.workflow_run.head_sha || github.sha }}
             org.opencontainers.image.source=https://github.com/${{ github.repository }}
 
-      - name: Install Fly CLI
-        uses: superfly/flyctl-actions/setup-flyctl@1.5
-        with:
-          version: 0.5.19
-
       - name: Deploy candidate and switch traffic after verification
         env:
-          FLY_API_TOKEN: ${{ secrets.FLY_API_TOKEN }}
+          RENDER_API_KEY: ${{ secrets.RENDER_API_KEY }}
+          RENDER_OWNER_ID: ${{ secrets.RENDER_OWNER_ID }}
           DATABASE_URL: ${{ secrets.DATABASE_URL }}
           GH_TOKEN: ${{ secrets.VARIABLES_TOKEN }}
           GHCR_IMAGE: ghcr.io/${{ github.repository }}:${{ github.event.workflow_run.head_sha || github.sha }}

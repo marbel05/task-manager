@@ -1,7 +1,9 @@
 #!/usr/bin/env bash
 set -euo pipefail
+cd "$(dirname "${BASH_SOURCE[0]}")/.."
 
-: "${FLY_API_TOKEN:?Set FLY_API_TOKEN in the protected GitHub Environment}"
+: "${RENDER_API_KEY:?Set RENDER_API_KEY in the protected GitHub Environment}"
+: "${RENDER_OWNER_ID:?Set RENDER_OWNER_ID (usr-... or tea-...)}"
 : "${DATABASE_URL:?Set the environment-specific DATABASE_URL}"
 : "${GHCR_IMAGE:?Set GHCR_IMAGE to the immutable SHA image}"
 : "${RELEASE_SHA:?Set RELEASE_SHA to the CI-tested commit SHA}"
@@ -9,7 +11,10 @@ set -euo pipefail
 : "${CF_API_TOKEN:?Set CLOUDFLARE_API_TOKEN}"
 : "${CF_ACCOUNT_ID:?Set CLOUDFLARE_ACCOUNT_ID}"
 : "${ORIGIN_AUTH_TOKEN:?Set ORIGIN_AUTH_TOKEN}"
-: "${GH_TOKEN:?Set GH_TOKEN with actions:write permission}"
+: "${GH_TOKEN:?Set GH_TOKEN (fine-grained PAT with Variables read/write)}"
+
+# shellcheck source=lib/render.sh
+source scripts/lib/render.sh
 
 case "$DEPLOY_ENV" in
   staging)
@@ -26,76 +31,65 @@ case "$DEPLOY_ENV" in
     ;;
 esac
 
+WORKER="task-manager-${DEPLOY_ENV}-router"
+export CLOUDFLARE_API_TOKEN="$CF_API_TOKEN"
+export CLOUDFLARE_ACCOUNT_ID="$CF_ACCOUNT_ID"
+
+switch_worker() {
+  npx --yes wrangler@4 deploy --config deploy/cloudflare/wrangler.toml \
+    --name "$WORKER" --compatibility-date 2026-11-01 \
+    --var "ACTIVE_ORIGIN:${1}" --account-id "$CF_ACCOUNT_ID"
+}
+
 if [[ -z "$ACTIVE" ]]; then
-  # First release: no old slot exists yet, so bootstrap one slot before enabling routing.
-  export INITIAL_COLOR="${INITIAL_COLOR:-blue}"
-  echo "No active color is configured; bootstrapping the first ${DEPLOY_ENV} slot (${INITIAL_COLOR})."
-  exec bash scripts/bootstrap-blue-green.sh
+  # First release: no old slot exists, so bring up one slot before routing is enabled.
+  COLOR="${INITIAL_COLOR:-blue}"
+  if [[ "$COLOR" != blue && "$COLOR" != green ]]; then
+    echo "INITIAL_COLOR must be blue or green" >&2
+    exit 2
+  fi
+  ORIGIN="$(deploy_slot "task-manager-${DEPLOY_ENV}-${COLOR}" "$GHCR_IMAGE")"
+  [[ -n "$ORIGIN" ]] || { echo "No origin returned for the initial slot" >&2; exit 1; }
+  wait_ready "$ORIGIN" || { echo "Initial slot did not become healthy" >&2; exit 1; }
+  ACTUAL_SHA="$(get_sha "$ORIGIN")"
+  if [[ "$ACTUAL_SHA" != "$RELEASE_SHA" ]]; then
+    echo "Initial slot SHA mismatch: expected $RELEASE_SHA, got $ACTUAL_SHA" >&2
+    exit 1
+  fi
+  # Create the Worker first; its secret can only be attached to an existing script.
+  switch_worker "$ORIGIN"
+  printf '%s' "$ORIGIN_AUTH_TOKEN" | npx --yes wrangler@4 secret put ORIGIN_AUTH_TOKEN \
+    --name "$WORKER" --account-id "$CF_ACCOUNT_ID" --config deploy/cloudflare/wrangler.toml
+  gh variable set "$VAR_NAME" --env "$DEPLOY_ENV" --body "$COLOR"
+  echo "Bootstrapped ${DEPLOY_ENV} on ${COLOR} (${RELEASE_SHA}) at ${ORIGIN}."
+  exit 0
 fi
 
 if [[ "$ACTIVE" != "blue" && "$ACTIVE" != "green" ]]; then
   echo "${VAR_NAME} must be blue or green when already initialized" >&2
   exit 2
 fi
-
 if [[ "$ACTIVE" == "blue" ]]; then NEXT=green; else NEXT=blue; fi
-ACTIVE_APP="task-manager-${DEPLOY_ENV}-${ACTIVE}"
-NEXT_APP="task-manager-${DEPLOY_ENV}-${NEXT}"
-ACTIVE_ORIGIN="https://${ACTIVE_APP}.fly.dev"
-NEXT_ORIGIN="https://${NEXT_APP}.fly.dev"
-WORKER="task-manager-${DEPLOY_ENV}-router"
+ACTIVE_NAME="task-manager-${DEPLOY_ENV}-${ACTIVE}"
+NEXT_NAME="task-manager-${DEPLOY_ENV}-${NEXT}"
 
-export FLY_API_TOKEN
-export CLOUDFLARE_API_TOKEN="$CF_API_TOKEN"
-export CLOUDFLARE_ACCOUNT_ID="$CF_ACCOUNT_ID"
-
-check_health() {
-  local origin="$1"
-  local response
-  response="$(curl --fail --silent --show-error --max-time 10 "$origin/health")"
-  printf '%s' "$response" | node -e "let s='';process.stdin.on('data',d=>s+=d).on('end',()=>{const v=JSON.parse(s);if(v.status!=='ok')process.exit(1)})"
-}
-
-switch_worker() {
-  local origin="$1"
-  npx --yes wrangler@4 deploy --config deploy/cloudflare/wrangler.toml \
-    --name "$WORKER" \
-    --compatibility-date 2026-11-01 \
-    --var "ACTIVE_ORIGIN:${origin}" \
-    --account-id "$CF_ACCOUNT_ID"
-}
+ACTIVE_ID="$(render_service_id "$ACTIVE_NAME")"
+[[ -n "$ACTIVE_ID" ]] || { echo "Active service $ACTIVE_NAME not found" >&2; exit 1; }
+ACTIVE_ORIGIN="$(render_service_origin "$ACTIVE_ID")"
 
 # Fail closed if the currently serving slot is not healthy. It must remain untouched.
-check_health "$ACTIVE_ORIGIN"
+check_health "$ACTIVE_ORIGIN" || { echo "Active slot $ACTIVE_NAME is unhealthy; refusing to deploy" >&2; exit 1; }
 
-APPS="$(flyctl apps list --json)"
-if ! printf '%s' "$APPS" | grep -Fq "$NEXT_APP"; then
-  flyctl apps create "$NEXT_APP"
-fi
+NEXT_ORIGIN="$(deploy_slot "$NEXT_NAME" "$GHCR_IMAGE")"
+[[ -n "$NEXT_ORIGIN" ]] || { echo "No origin returned for $NEXT_NAME" >&2; exit 1; }
 
-flyctl secrets set --app "$NEXT_APP" \
-  DATABASE_URL="$DATABASE_URL" \
-  APP_VERSION="$RELEASE_SHA" \
-  ORIGIN_AUTH_TOKEN="$ORIGIN_AUTH_TOKEN" \
-  NODE_ENV=production
-
-flyctl deploy --app "$NEXT_APP" --config deploy/fly/fly.toml --image "$GHCR_IMAGE" --remote-only
-
-# Candidate remains isolated while readiness and exact image revision are checked.
-ready=false
-for attempt in $(seq 1 40); do
-  if check_health "$NEXT_ORIGIN" 2>/dev/null; then
-    ready=true
-    break
-  fi
-  sleep 5
-done
-if [[ "$ready" != true ]]; then
-  echo "Candidate $NEXT_APP did not become healthy; traffic remains on $ACTIVE_APP" >&2
+# The candidate gets no traffic: only the Worker's origin decides who is public.
+if ! wait_ready "$NEXT_ORIGIN"; then
+  echo "Candidate $NEXT_NAME did not become healthy; traffic remains on $ACTIVE_NAME" >&2
   exit 1
 fi
 
-ACTUAL_SHA="$(curl --fail --silent --show-error --max-time 10 "$NEXT_ORIGIN/version" | node -e "let s='';process.stdin.on('data',d=>s+=d).on('end',()=>process.stdout.write(JSON.parse(s).sha||''))")"
+ACTUAL_SHA="$(get_sha "$NEXT_ORIGIN")"
 if [[ "$ACTUAL_SHA" != "$RELEASE_SHA" ]]; then
   echo "Candidate version mismatch: expected $RELEASE_SHA, received $ACTUAL_SHA; traffic unchanged" >&2
   exit 1
@@ -108,9 +102,9 @@ switch_worker "$NEXT_ORIGIN"
 
 # Persist the active slot only after Cloudflare has accepted the new Worker version.
 if ! gh variable set "$VAR_NAME" --env "$DEPLOY_ENV" --body "$NEXT"; then
-  echo "Could not persist active color; restoring traffic to $ACTIVE_APP" >&2
+  echo "Could not persist active color; restoring traffic to $ACTIVE_NAME" >&2
   switch_worker "$ACTIVE_ORIGIN"
   exit 1
 fi
 
-echo "${DEPLOY_ENV} traffic switched to ${NEXT} ($RELEASE_SHA); previous slot ${ACTIVE_APP} retained for rollback."
+echo "${DEPLOY_ENV} traffic switched to ${NEXT} ($RELEASE_SHA); previous slot ${ACTIVE_NAME} retained for rollback."

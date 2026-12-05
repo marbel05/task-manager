@@ -1,7 +1,7 @@
 # Інструкція (Windows PowerShell): застосувати, перевірити, відправити на GitHub
 
-Замініть `OWNER/REPO` на `marbel05/task-manager`. Потрібні: Node 24, Git, GitHub CLI (`gh`), Fly CLI (`flyctl`).
-Репозиторій має бути **публічним** (на безкоштовному плані захист гілок і GHCR-пакет для Fly працюють саме так).
+Замініть `OWNER/REPO` на `marbel05/task-manager`. Потрібні: Node 24, Git, GitHub CLI (`gh`). Fly.io більше не потрібен: хостинг на Render (картка не потрібна).
+Репозиторій має бути **публічним** (на безкоштовному плані захист гілок і GHCR-пакет для Render працюють саме так).
 
 ## 1. Застосувати зіп до проєкту
 
@@ -38,7 +38,7 @@ git status                # після audit:ci змін у src/ бути не �
 ```powershell
 git switch -c feat/ci-cd-staging
 git add -A
-git commit -m "ci: add blocking quality gate, blue-green CD and fly db operations"
+git commit -m "ci: add blocking quality gate and blue-green CD"
 git push -u origin feat/ci-cd-staging
 gh pr create --base main --title "ci: add blocking CI and staging CD" --body "CI, CD, migrations lifecycle, /version, audit"
 gh pr checks --watch
@@ -79,7 +79,7 @@ gh api -X PUT "repos/$repo/environments/staging" | Out-Null
 gh api -X PUT "repos/$repo/environments/production" | Out-Null
 
 # staging (значення вставляєте самі; кожен секрет питається інтерактивно)
-foreach ($s in "FLY_API_TOKEN","DATABASE_URL","CLOUDFLARE_API_TOKEN","CLOUDFLARE_ACCOUNT_ID","ORIGIN_AUTH_TOKEN","VARIABLES_TOKEN") {
+foreach ($s in "RENDER_API_KEY","RENDER_OWNER_ID","DATABASE_URL","CLOUDFLARE_API_TOKEN","CLOUDFLARE_ACCOUNT_ID","ORIGIN_AUTH_TOKEN","VARIABLES_TOKEN") {
   gh secret set $s --env staging --repo $repo
 }
 ```
@@ -98,7 +98,7 @@ gh run list --workflow CD --limit 3
 gh run watch
 ```
 
-Після першого успішного CD: GitHub → Packages → `task-manager` → Package settings → **Public** (щоб Fly міг тягнути образ).
+Після першого успішного CD: GitHub → Packages → `task-manager` → Package settings → **Public** (щоб Render міг тягнути образ).
 Якщо деплой впав на pull образу: зробіть пакет публічним і перезапустіть CD: `gh run rerun <id>`.
 
 ## 7. Перевірка staging і /version
@@ -113,12 +113,14 @@ Invoke-RestMethod "$url/api/tasks"           # має повернути спи�
 
 Впишіть цей URL у `README.md` і `AUDIT_CI.md`.
 
-## 8. Індекси / дані / seed (окремі кроки, без доступу раннера до БД)
+## 8. Індекси / дані / seed (окремі кроки, лише з вашого комп'ютера, не з GitHub Actions)
 
 ```powershell
-$sha = git rev-parse origin/main
-gh workflow run "Database operations" -f environment=staging -f operation=indexes -f image_sha=$sha
-gh run watch
+$env:DATABASE_URL = "<пряме підключення Neon>"
+npm run migrate:data
+npm run db:indexes
+$env:SEED_DEMO_DATA = "true"; npm run seed
+Remove-Item Env:DATABASE_URL
 ```
 
 ## 9. Аудит на GitHub: червоний PR (докази для захисту)
