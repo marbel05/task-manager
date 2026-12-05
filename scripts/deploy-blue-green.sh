@@ -38,7 +38,7 @@ export CLOUDFLARE_ACCOUNT_ID="$CF_ACCOUNT_ID"
 switch_worker() {
   npx --yes wrangler@4 deploy --config deploy/cloudflare/wrangler.toml \
     --name "$WORKER" --compatibility-date 2026-11-01 \
-    --var "ACTIVE_ORIGIN:${1}" --account-id "$CF_ACCOUNT_ID"
+    --var "ACTIVE_ORIGIN:${1}"
 }
 
 if [[ -z "$ACTIVE" ]]; then
@@ -59,7 +59,7 @@ if [[ -z "$ACTIVE" ]]; then
   # Create the Worker first; its secret can only be attached to an existing script.
   switch_worker "$ORIGIN"
   printf '%s' "$ORIGIN_AUTH_TOKEN" | npx --yes wrangler@4 secret put ORIGIN_AUTH_TOKEN \
-    --name "$WORKER" --account-id "$CF_ACCOUNT_ID" --config deploy/cloudflare/wrangler.toml
+    --name "$WORKER" --config deploy/cloudflare/wrangler.toml
   gh variable set "$VAR_NAME" --env "$DEPLOY_ENV" --body "$COLOR"
   echo "Bootstrapped ${DEPLOY_ENV} on ${COLOR} (${RELEASE_SHA}) at ${ORIGIN}."
   exit 0
@@ -97,7 +97,7 @@ fi
 
 # Preserve the existing origin until all candidate checks have passed.
 printf '%s' "$ORIGIN_AUTH_TOKEN" | npx --yes wrangler@4 secret put ORIGIN_AUTH_TOKEN \
-  --name "$WORKER" --account-id "$CF_ACCOUNT_ID" --config deploy/cloudflare/wrangler.toml
+  --name "$WORKER" --config deploy/cloudflare/wrangler.toml
 switch_worker "$NEXT_ORIGIN"
 
 # Persist the active slot only after Cloudflare has accepted the new Worker version.

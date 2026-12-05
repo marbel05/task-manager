@@ -43,7 +43,7 @@ export CLOUDFLARE_ACCOUNT_ID="$CF_ACCOUNT_ID"
 switch_worker() {
   npx --yes wrangler@4 deploy --config deploy/cloudflare/wrangler.toml \
     --name "$WORKER" --compatibility-date 2026-11-01 \
-    --var "ACTIVE_ORIGIN:$1" --account-id "$CF_ACCOUNT_ID"
+    --var "ACTIVE_ORIGIN:$1"
 }
 
 switch_worker "$PREVIOUS_ORIGIN"
