@@ -1,5 +1,9 @@
 FROM node:24-bookworm-slim AS dependencies
 WORKDIR /app
+# better-sqlite3 is a native module; build tools are needed when no prebuilt binary matches.
+RUN apt-get update \
+  && apt-get install -y --no-install-recommends python3 make g++ \
+  && rm -rf /var/lib/apt/lists/*
 COPY package*.json ./
 COPY scripts/prepare-hooks.js ./scripts/prepare-hooks.js
 RUN npm ci --omit=dev && npm cache clean --force
