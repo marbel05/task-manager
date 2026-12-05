@@ -4,7 +4,7 @@ This specification describes the implemented behavior. Every statement is covere
 
 ## 1. Purpose and Capabilities
 
-Task Manager is a REST API for creating, viewing, updating, filtering, and deleting tasks. Tasks are stored in SQLite.
+Task Manager is a REST API for creating, viewing, updating, filtering, and deleting tasks. Tasks are stored in SQLite for local development and PostgreSQL when `DATABASE_URL` is configured (staging/production).
 
 Capabilities:
 
@@ -13,7 +13,8 @@ Capabilities:
 - create a task with a title, a description, a status, and an optional deadline;
 - partially update a task;
 - delete a task;
-- health check at `/health`;
+- readiness check at `/health`;
+- deployed build metadata at `/version` (`sha` is the deployed commit SHA);
 - a request context (`requestId`, `businessProcessId`, `userId`) that is returned in response headers and added to every log record;
 - structured JSON logging from every layer, including database operations;
 - a standalone prototype of the same API on static in-memory data (section 12).
@@ -27,7 +28,7 @@ Out of scope in the current version: full authentication, pagination, task relat
 - JavaScript ES Modules
 - Node.js 24
 - Express 5
-- SQLite with better-sqlite3
+- Local SQLite with better-sqlite3; hosted PostgreSQL with `pg`
 - Jest and Supertest
 - ESLint and Prettier
 - Husky and GitHub Actions
@@ -45,7 +46,7 @@ The application follows a modular layered architecture. Every layer is created b
 - `src/services/task.service.js` validates input, applies business rules, and raises `ValidationError` and `NotFoundError`.
 - `src/validation/task.validation.js` contains the validation rules shared by create and update.
 - `src/repositories/task.repository.js` is the only module that executes SQL queries and transactions.
-- `src/config/database.js` opens the SQLite database, creates the schema, and checks that the database answers queries. It has no side effects on import.
+- `src/config/database.js` opens SQLite locally or a PostgreSQL pool when `DATABASE_URL` is set. Hosted startup runs only structural migrations through `src/config/migrate.js`, then performs a database readiness check before accepting traffic. Data migrations, seed, and index creation are separate explicit operations.
 - `src/errors/app-errors.js` defines `AppError`, `ValidationError`, `NotFoundError`, `IdempotencyConflictError`, `DatabaseError`, and `DatabaseBusyError`.
 - `src/middleware/` contains the request context, request logging, the unknown-route handler, and the global error handler.
 - `src/context/request-context.js` stores the request context in `AsyncLocalStorage`.
@@ -57,7 +58,7 @@ The application follows a modular layered architecture. Every layer is created b
 
 Request flow:
 
-HTTP request -> Request context -> Request logger -> JSON parser -> Route -> Controller -> Service -> Repository -> SQLite.
+HTTP request -> Request context -> Request logger -> JSON parser -> Route -> Controller -> Service -> Repository -> SQLite (local) or PostgreSQL (hosted).
 
 Boundaries:
 
@@ -86,7 +87,7 @@ The database has two tables. SQLite file: `data/tasks.db` by default (`DATABASE_
 - Primary key: `id`.
 - Foreign keys: none. A task has no relationships to other entities in the current version. `PRAGMA foreign_keys = ON` is still enabled so that future foreign keys are enforced.
 - Unique constraints: none. Two tasks may have the same title.
-- Indexes: task primary key; `idempotency_records` has a unique composite index on `(user_id, idempotency_key)` and secondary indexes on `created_at` and `task_id`. No status index is currently justified by the small task table.
+- Indexes: task primary key; `idempotency_records` has a unique composite index on `(user_id, idempotency_key)` and secondary indexes on `created_at` and `task_id`. Hosted PostgreSQL additionally creates `idx_tasks_status_id` through the separate concurrent-index operation.
 - The `deadline` format is validated by the service, not by the database.
 
 Schema definition (`src/config/database.js`):
@@ -121,21 +122,22 @@ CREATE INDEX IF NOT EXISTS idx_idempotency_records_created_at ON idempotency_rec
 CREATE INDEX IF NOT EXISTS idx_idempotency_records_task_id ON idempotency_records(task_id);
 ```
 
-The schema is created with `CREATE TABLE IF NOT EXISTS` when the database is opened. The idempotency table and indexes are additive, idempotent schema setup performed on every database open. The equivalent SQL is documented in `src/config/migrations/001-idempotency.sql`; there is not yet a general numbered migration runner or `user_version` ledger.
+For local SQLite, `src/config/database.js` creates the local schema idempotently when opening the file. For hosted PostgreSQL, numbered structural SQL migrations live in `src/config/migrations/postgres/structural/` and are recorded in `schema_migrations`. Data transformations live in `src/config/migrations/postgres/data/` and are recorded separately in `data_migrations`; they are never loaded by the application startup runner. Each migration is transactional, uses a PostgreSQL advisory transaction lock, and stores a SHA-256 checksum. Applied migration files are immutable; changes require a new version. Seed and concurrent index creation are separate operational commands.
 
 ## 5. API
 
 Base path: `/api/tasks`.
 
-| Method | Endpoint                 | Purpose                 |
-| ------ | ------------------------ | ----------------------- |
-| GET    | `/api/tasks`             | List tasks              |
-| GET    | `/api/tasks?status=todo` | Filter tasks by status  |
-| GET    | `/api/tasks/:id`         | Get one task            |
-| POST   | `/api/tasks`             | Create a task           |
-| PATCH  | `/api/tasks/:id`         | Partially update a task |
-| DELETE | `/api/tasks/:id`         | Delete a task           |
-| GET    | `/health`                | Health check            |
+| Method | Endpoint                 | Purpose                                                   |
+| ------ | ------------------------ | --------------------------------------------------------- |
+| GET    | `/api/tasks`             | List tasks                                                |
+| GET    | `/api/tasks?status=todo` | Filter tasks by status                                    |
+| GET    | `/api/tasks/:id`         | Get one task                                              |
+| POST   | `/api/tasks`             | Create a task                                             |
+| PATCH  | `/api/tasks/:id`         | Partially update a task                                   |
+| DELETE | `/api/tasks/:id`         | Delete a task                                             |
+| GET    | `/health`                | Health check                                              |
+| GET    | `/version`               | Deployed commit SHA (`{"version":"<sha>","sha":"<sha>"}`) |
 
 ### Task object
 
@@ -348,15 +350,18 @@ Logging:
 
 Configuration (environment variables):
 
-| Variable        | Default         | Meaning                                   |
-| --------------- | --------------- | ----------------------------------------- |
-| `PORT`          | `3000`          | HTTP port                                 |
-| `DATABASE_PATH` | `data/tasks.db` | SQLite file (`:memory:` is also accepted) |
-| `LOG_LEVEL`     | `info`          | Minimum log level                         |
+| Variable            | Default         | Meaning                                                                       |
+| ------------------- | --------------- | ----------------------------------------------------------------------------- |
+| `PORT`              | `3000`          | HTTP port                                                                     |
+| `DATABASE_PATH`     | `data/tasks.db` | SQLite file (`:memory:` is also accepted)                                     |
+| `LOG_LEVEL`         | `info`          | Minimum log level                                                             |
+| `DATABASE_URL`      | unset           | Hosted PostgreSQL; enables structural migrations at start                     |
+| `APP_VERSION`       | `development`   | Deployed commit SHA returned by `/version`                                    |
+| `ORIGIN_AUTH_TOKEN` | unset           | When set, all routes except `/health` and `/version` require `X-Origin-Token` |
 
 Startup (`src/bootstrap.js`):
 
-1. Open the database and create the schema.
+1. Open the database. SQLite creates its local schema; PostgreSQL (when `DATABASE_URL` is set) applies pending structural migrations only (section 17).
 2. Run `SELECT 1` (Q0) to check that the database answers queries.
 3. Build the application through the composition root.
 4. Only then bind the port and accept HTTP requests.
@@ -391,7 +396,7 @@ There is no N+1 query pattern in the current model: tasks have no child/related 
 
 1. **Synchronous SQLite driver:** simple repository transactions and no database service, but lock waits/retry delays block the Node event loop. Appropriate for this local single-process lab, not high write concurrency.
 2. **No full authentication:** request context supports a trusted integration seam, but anonymous requests share the `system` idempotency scope. Production multi-user deployments must supply trusted identity middleware.
-3. **Indefinite idempotency retention and no general migration ledger:** keyed replay is durable and schema setup is additive, but the table can grow and future schema changes need explicit versioned migrations/retention policy.
+3. **Indefinite idempotency retention:** keyed replay is durable, but the table can grow and needs an explicit retention policy as usage increases.
 
 ## 16. Quality Requirements
 
@@ -402,3 +407,21 @@ There is no N+1 query pattern in the current model: tasks have no child/related 
 - Tests use isolated in-memory or temporary databases and never the production file.
 - Local database files and secrets must not be committed.
 - Changes must pass local quality checks and CI.
+
+## 17. CI/CD, hosted database and deployment
+
+GitHub Actions runs on Node.js 24. The required `quality / required` job runs Prettier, ESLint, build, unit, integration, E2E, smoke, prototype, PostgreSQL migration/seed/index/endpoint checks, Conventional Commit validation, and Docker build. It uses only an ephemeral PostgreSQL service and has no staging/production database or deployment secrets. GitHub branch protection must be enabled manually as documented in `.github/BRANCH_PROTECTION.md`.
+
+After a successful CI workflow caused by a push to `main`, CD checks out the exact CI-tested SHA, publishes an immutable commit-SHA Docker image to GHCR, and deploys the inactive Fly.io color slot for staging. Cloudflare Worker switches public traffic only after candidate `/health` succeeds and `/version.sha` matches the release SHA. The previous slot remains running for rollback. Production is a manual deployment through a protected GitHub Environment. GitHub Actions uses Fly.io and Cloudflare APIs, not SSH.
+
+PostgreSQL structural migrations are the only migrations run automatically during container startup. They are versioned in `schema_migrations`, checksummed, transactionally applied, and serialized with a PostgreSQL advisory transaction lock. Data migrations are separate, explicitly invoked through `npm run migrate:data`, and recorded in `data_migrations`. Seed is opt-in and independent (`npm run seed`, with `SEED_DEMO_DATA=true`). Index creation is independent (`npm run db:indexes`) and uses `CREATE INDEX CONCURRENTLY`; it is never run during application startup or inside a migration transaction. The protected manual Database operations workflow starts a one-off Fly.io machine (`scripts/run-db-operation.sh`) from an already published image in the active slot; the machine reads `DATABASE_URL` from the Fly app secrets inside Fly's network. The GitHub runner holds only a Fly API token, never a database URL, and never uses SSH.
+
+All schema changes must follow expand-contract so both blue and green versions remain compatible. Data migrations that are not backward compatible must wait until the old color is retired and the rollback window is closed. A failed migration transaction rolls back its SQL and ledger record together. The `/health` endpoint performs a database readiness check; `/version` returns `APP_VERSION` as both `version` and `sha`. Hosted deployment sets `APP_VERSION` to the exact Git commit SHA used to build the immutable image.
+
+## 18. CI audit and merge policy
+
+- **Required checks (all in the single job `quality / required`):** Prettier, ESLint, build, unit, integration, e2e, smoke, prototype, PostgreSQL migration/seed/index/HTTP tests, Conventional Commits (PR title, every PR commit, direct push), shell syntax and Docker build.
+- **Merge policy:** branch protection on `main` requires a pull request, the status check `quality / required`, an up-to-date branch, and blocks force pushes and deletions; merge commits are disabled (squash/rebase only). See `.github/BRANCH_PROTECTION.md`.
+- **CD target:** every commit that reaches `main` with green CI is deployed automatically to staging (blue-green on Fly.io behind a Cloudflare Worker), reachable from the internet; production is a manual, approved dispatch.
+- **Audit:** `node scripts/audit-ci.js` injects one violation per check, runs the CI command, and requires a non-zero exit code; results are in `AUDIT_CI.md`. The GitHub-side audit (red PR, blocked merge) is documented there too.
+- **Regression tests:** `tests/unit/ci-boundaries.test.js` fails if CI gains deployment/database secrets, if any workflow or script uses SSH, or if container start runs anything but structural migrations.

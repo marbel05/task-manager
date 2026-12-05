@@ -15,3 +15,6 @@ A change is considered done when:
 - [ ] No database files, secrets, or `node_modules` are committed.
 - [ ] The change is reviewed through a Pull Request before merging.
 - [ ] CI passes before merging into the main branch.
+- [ ] Hosted PostgreSQL migrations remain repeat-safe and compatible with both blue and green releases.
+- [ ] Candidate `/health` and `/version` are checked before traffic changes.
+- [ ] Secrets are provided through protected environments and are absent from source and image layers.

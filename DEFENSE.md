@@ -149,3 +149,18 @@ make verify     # format check, lint, build, smoke test, all tests
 ```
 
 To reproduce the mutation run on a fresh clone: `git clone <repo> && cd task-manager && make mutation`, then open `reports/mutation/mutation.html`. To keep Stryker as a permanent dependency run `npm install -D @stryker-mutator/core@9.2.0` and commit `package.json` and `package-lock.json`.
+
+## 11. CI/CD, merge policy and zero-downtime migrations
+
+**CI (`quality / required`).** Prettier, ESLint, build, unit, integration, e2e, smoke, prototype, PostgreSQL tests (ephemeral service container), Conventional Commits (PR title, every PR commit, direct push), shell syntax, Docker build. Branch protection on `main` requires this check, a PR, an up-to-date branch, and blocks force pushes; merge commits are disabled. Tool choices: ADR 0007, 0008, 0009.
+
+**CD.** A push to `main` with green CI triggers CD for the exact tested SHA: immutable image in GHCR, deployment to the inactive Fly.io slot, then a Cloudflare Worker switches public traffic only after `/health` is ok and `/version` returns the release SHA. The old slot keeps serving until then and stays for rollback. Staging is public through the Worker URL.
+
+**/version.** `GET /version` returns `{"version":"<sha>","sha":"<sha>"}` (`APP_VERSION` = commit SHA). Task 5 can compare it with the commit it expects.
+
+**Access boundaries.** CI has only an ephemeral Postgres and no secrets. CD never connects to a database; it hands `DATABASE_URL` to Fly as an app secret. No SSH anywhere. Data migrations, seed and indexes run as a one-off Fly machine (`scripts/run-db-operation.sh`), so the runner never sees a database URL. `tests/unit/ci-boundaries.test.js` guards this.
+
+**Migrations.** Structural (blocking, short) migrations run at container start, with the same code on staging and prod, so a staging success predicts prod. Data updates (`npm run migrate:data`), seed (`npm run seed`) and `CREATE INDEX CONCURRENTLY` (`npm run db:indexes`) are separate explicit operations, so a long index build cannot create a timeout, crash, restart loop. Schema changes follow expand-contract so the blue and green versions work against the same schema.
+
+**Audit.** `node scripts/audit-ci.js` breaks formatting, lint, build, a business rule and a commit message on purpose; each check exits non-zero. Evidence: `AUDIT_CI.md`, including the red pull request on GitHub.
+

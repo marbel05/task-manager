@@ -1,0 +1,1 @@
+node scripts/check-conventional-commit.js "$1"

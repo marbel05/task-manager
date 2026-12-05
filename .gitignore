@@ -148,8 +148,18 @@ vite.config.ts.timestamp-*
 # Turbo Repo
 .turbo
 
-data/
+/data/
 
 # Mutation testing output
 .stryker-tmp/
 reports/mutation/
+
+# Local databases and generated operational data
+*.db
+*.sqlite
+*.sqlite3
+*.sqlite-*
+*.db-*
+
+# Raw local mutation-test console output
+stryker-output.txt

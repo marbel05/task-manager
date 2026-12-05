@@ -10,20 +10,28 @@
     "start": "node src/server.js",
     "start:prototype": "node src/prototypes/static-server.js",
     "dev": "node --watch src/server.js",
-    "build": "node --check src/server.js",
+    "build": "node scripts/build-check.js",
     "lint": "eslint .",
     "format": "prettier --write .",
     "format:check": "prettier --check .",
     "test:prototype": "node scripts/run-jest.js tests/prototypes",
     "test:smoke": "node scripts/smoke-test.js",
-    "check": "npm run format:check && npm run lint && npm run build && npm run test:smoke && npm test",
-    "prepare": "husky",
+    "check": "npm run format:check && npm run lint && npm run build && npm run test:unit && npm run test:integration && npm run test:e2e && npm run test:smoke && npm run test:prototype",
+    "prepare": "node scripts/prepare-hooks.js",
     "test:unit": "node scripts/run-jest.js tests/unit",
     "test:integration": "node scripts/run-jest.js tests/integration",
     "test:e2e": "node scripts/run-jest.js tests/e2e",
     "test:all": "node scripts/run-jest.js",
     "test:mutation": "stryker run",
-    "test:mutation:lite": "node scripts/mutation-lite.mjs"
+    "test:mutation:lite": "node scripts/mutation-lite.mjs",
+    "migrate": "node src/config/migrate-cli.js structural",
+    "seed": "npm run db:seed",
+    "db:indexes": "node src/config/create-indexes.js",
+    "test:postgres": "node scripts/postgres-smoke.js",
+    "commit:check": "node scripts/check-conventional-commit.js",
+    "migrate:data": "node src/config/migrate-cli.js data",
+    "db:seed": "node src/config/seed.js",
+    "audit:ci": "node scripts/audit-ci.js"
   },
   "repository": {
     "type": "git",
@@ -39,7 +47,8 @@
   "homepage": "https://github.com/marbel05/task-manager#readme",
   "dependencies": {
     "better-sqlite3": "^13.0.3",
-    "express": "^5.3.0"
+    "express": "^5.3.0",
+    "pg": "^8.16.3"
   },
   "devDependencies": {
     "@eslint/js": "^10.0.1",
@@ -49,5 +58,8 @@
     "jest": "^30.5.2",
     "prettier": "^3.9.10",
     "supertest": "^7.3.1"
+  },
+  "engines": {
+    "node": ">=24 <25"
   }
 }

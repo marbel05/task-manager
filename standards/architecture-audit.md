@@ -19,11 +19,11 @@ No SQL or transaction statements are present in routes, controllers or services.
 
 ## Database and transactions
 
-`tasks` stores task data. `idempotency_records` stores `(user_id, idempotency_key)`, SHA-256 payload hash, exact JSON task response, task reference and timestamp. The composite unique constraint is the final concurrency guard. Indexes support uniqueness, timestamp-based maintenance and task lookup. `createDatabase()` applies `CREATE TABLE/INDEX IF NOT EXISTS` schema setup before the server starts. `src/config/migrations/001-idempotency.sql` is the corresponding additive migration SQL.
+`tasks` stores task data. `idempotency_records` stores `(user_id, idempotency_key)`, SHA-256 payload hash, exact JSON task response, task reference and timestamp. The composite unique constraint is the final concurrency guard. Indexes support uniqueness, timestamp-based maintenance and task lookup. `createDatabase()` applies the local SQLite schema idempotently before the server starts. Hosted PostgreSQL schema is maintained by the structural/data migration runners described below; PostgreSQL migrations do not replace or delete the local SQLite file.
 
 Unkeyed create and update use `BEGIN IMMEDIATE` repository transactions. Keyed create performs key lookup, task insert/read-back and idempotency result insert in the same transaction. Any thrown error rolls back the entire transaction. A key/payload mismatch returns 409 without inserting another task. The record is retained after task deletion so the original create response remains replayable.
 
-There is not yet a general numbered migration runner or `PRAGMA user_version` history. Existing DB files receive the additive idempotency table/indexes automatically at startup.
+Hosted PostgreSQL structural migrations are versioned in `schema_migrations`; data migrations are versioned separately in `data_migrations`. Both runners use SHA-256 checksums, transactions, and advisory locks. Structural migrations run at PostgreSQL startup; data migrations are explicitly invoked. Seed and `CREATE INDEX CONCURRENTLY` are separate operations. Local SQLite continues to create its schema on open.
 
 ## Idempotency and retry
 
@@ -45,7 +45,7 @@ No N+1 query exists in the current data model: tasks have no related/child entit
 
 1. **Synchronous better-sqlite3:** compact, predictable transaction semantics, but lock waits and retry delays block the event loop. Suitable for the lab/local single-process workload, not high write concurrency.
 2. **No full authentication:** the trusted integration seam is present, but anonymous callers share the `system` idempotency scope. A deployed multi-user service must add trusted auth middleware.
-3. **No idempotency expiry/general migration ledger:** replay is durable and the additive schema is applied on startup, but records grow indefinitely and future schema evolution needs explicit versioned migrations and retention policy.
+3. **No idempotency expiry:** replay is durable, but idempotency records grow indefinitely and need a retention policy as usage increases.
 
 ## Static prototype
 
@@ -62,13 +62,4 @@ The prototype is wired to `in-memory-task-repository.js` and has no database imp
 
 ## Verification status
 
-All requested commands completed successfully in the task workspace:
-
-- `npm run format:check`: passed.
-- `npm run lint`: passed with no errors or warnings.
-- `npm run build`: passed.
-- `npm run test:smoke`: passed for the SQLite application and static prototype.
-- `npm test`: 17 suites, 231 tests passed.
-- `npm run test:prototype`: 3 suites, 26 tests passed.
-
-The supplied `node_modules` snapshot had a Jest 30.5.x resolver mismatch, so the package scripts now invoke Jest through a small compatibility resolver. The test cases themselves are the real original and added Jest tests; no tests are skipped or replaced. A clean `npm ci` should still be run after applying the archive to the user's local project.
+The current implementation audit and exact local command results are recorded in `VALIDATION_REPORT.md`. The local Node runtime available for that audit was Node 22.16.0 although `package.json` and CI require Node 24. PostgreSQL integration and Docker image build could not be executed locally because the `npm ci` attempt timed out, the dependency snapshot did not include `pg`, and Docker/PostgreSQL binaries were unavailable. Local SQLite unit, integration, E2E, smoke, prototype, formatting, lint, build, and mocked blue-green/rollback tests were executed; see the report for exact counts and limitations.

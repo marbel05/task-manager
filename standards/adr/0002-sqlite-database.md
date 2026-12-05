@@ -1,34 +1,20 @@
-# ADR 0002: SQLite Database and Repository Boundary
+# ADR 0002: Local SQLite and Hosted PostgreSQL
 
-- Status: Accepted
+- Status: Accepted (supersedes the SQLite-only decision)
 
 ## Context
 
-The lab needs durable local storage with a small schema and no separate database service.
+The original coursework application used synchronous SQLite for a simple local single-process workflow. Hosted blue-green deployments must run two application versions concurrently against one durable database. Sharing a local SQLite file between independently deployed containers is unsafe and cannot provide the required multi-instance concurrency and failover model.
 
 ## Decision
 
-Use `better-sqlite3` with prepared SQL statements in `src/repositories/task.repository.js`. `src/config/database.js` opens the connection, enables foreign keys and applies idempotent `CREATE TABLE/INDEX IF NOT EXISTS` schema setup before the server listens. Startup verifies the connection with `SELECT 1`.
-
-### Tables
-
-- `tasks`: `id` integer primary key/autoincrement; `title` and `description` text; constrained `status` (`todo`, `in_progress`, `done`); nullable ISO deadline; created/updated timestamps.
-- `idempotency_records`: `id`; trusted `user_id`; `idempotency_key`; SHA-256 `request_hash`; serialized `response_json`; `task_id`; `created_at`. Unique `(user_id, idempotency_key)` and indexes on `created_at` and `task_id`.
-
-The idempotency table intentionally has no FK to tasks: deleting a task must not destroy the stored result of its original create operation. See `src/config/migrations/001-idempotency.sql` for the additive SQL. The schema is auto-applied at startup; there is no general version ledger yet.
-
-### SQL and transactions
-
-All runtime SQL is prepared and parameterized in the repository. Create/update/keyed-create transaction boundaries are documented in ADR 0005 and ADR 0006. Routes, controllers and services never import the DB driver or execute SQL.
-
-## Alternatives Considered
-
-- **ORM:** rejected; the schema and SQL are small and transparent.
-- **Remote database:** rejected for the local single-process lab scope.
-- **Unique title:** rejected; titles are not unique business identifiers.
+- Local development defaults to `better-sqlite3` at `data/tasks.db`; `DATABASE_PATH` may override it. Existing local workflows and isolated SQLite tests remain supported.
+- When `DATABASE_URL` is set, the application uses PostgreSQL through `pg`. Staging and production must use managed PostgreSQL with backups, TLS, and separate databases/roles.
+- The repository boundary selects the adapter; controllers and services do not execute SQL. Services/controllers support both synchronous local SQLite results and asynchronous PostgreSQL results.
+- PostgreSQL structural changes are applied from `src/config/migrations/postgres/structural/` at startup and recorded in `schema_migrations`. Data transformations are stored separately in `src/config/migrations/postgres/data/`, run explicitly, and recorded in `data_migrations`. Both runners use checksums, transactions, and separate advisory locks.
+- Seed data is a separate explicit command (`npm run seed`) and inserts nothing unless `SEED_DEMO_DATA=true`. Concurrent index creation runs separately (`npm run db:indexes`) using `CREATE INDEX CONCURRENTLY`, never in startup transactions.
+- Schema evolution follows expand-contract so both blue and green versions remain compatible during the traffic switch and rollback window.
 
 ## Consequences
 
-- Easy local setup and deterministic tests with in-memory SQLite.
-- Synchronous driver lock waits block the event loop.
-- General schema evolution still needs a versioned migration mechanism if future migrations become more complex.
+Local development remains zero-service by default. Hosted environments require PostgreSQL credentials and the `pg` dependency. The hosted data layer is asynchronous and needs PostgreSQL-backed CI checks. The former SQLite-specific lock retry policy applies only to local SQLite.

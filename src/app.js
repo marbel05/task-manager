@@ -9,6 +9,8 @@ export function createApp({
   taskController,
   requestContext = createRequestContextMiddleware(),
   healthDetails = {},
+  version = process.env.APP_VERSION || 'development',
+  healthCheck,
 }) {
   const app = express();
 
@@ -16,8 +18,31 @@ export function createApp({
   app.use(createRequestLogger(logger));
   app.use(express.json());
   app.use(restoreContext);
+  app.use((req, res, next) => {
+    const originToken = process.env.ORIGIN_AUTH_TOKEN;
+    if (
+      originToken &&
+      req.path !== '/health' &&
+      req.path !== '/version' &&
+      req.get('X-Origin-Token') !== originToken
+    ) {
+      res.sendStatus(404);
+      return;
+    }
+    next();
+  });
 
-  app.get('/health', (req, res) => {
+  app.get('/version', (req, res) => res.status(200).json({ version, sha: version }));
+
+  app.get('/health', async (req, res) => {
+    try {
+      if (healthCheck) {
+        await healthCheck();
+      }
+    } catch {
+      res.status(503).json({ status: 'error', application: 'Task Manager' });
+      return;
+    }
     res.status(200).json({
       status: 'ok',
       application: 'Task Manager',
