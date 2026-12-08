@@ -3,3 +3,5 @@ DEFENSE.md
 
 # Generated measurement output (formatting would rewrite raw reports).
 reports/performance/*.json
+
+reports/performance/*.html
