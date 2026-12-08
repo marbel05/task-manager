@@ -1,3 +1,5 @@
+import express from 'express';
+import { fileURLToPath } from 'node:url';
 import { createApp } from '../app.js';
 import { createTaskController } from '../controllers/task.controller.js';
 import { createLogger } from '../logging/logger.js';
@@ -18,9 +20,16 @@ export function createStaticApp({
   const taskService = createTaskService({ taskRepository, logger });
   const taskController = createTaskController({ taskService, logger });
 
-  return createApp({
+  const api = createApp({
     logger,
     taskController,
     healthDetails: { mode: 'static-prototype' },
   });
+
+  // Minimal browser UI (one HTML file) in front of the same API; unknown paths fall through to it.
+  const app = express();
+  app.use(express.static(fileURLToPath(new URL('./ui', import.meta.url)), { maxAge: '1h' }));
+  app.use(api);
+
+  return app;
 }

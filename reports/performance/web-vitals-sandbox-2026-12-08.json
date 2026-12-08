@@ -1,0 +1,72 @@
+{
+  "generatedAt": "2026-12-08T22:00:00Z",
+  "tool": "Playwright 1.63 + Chromium (cloud sandbox), script web-vitals-sandbox-method.cjs",
+  "target": "src/prototypes/ui/index.html served by a minimal mock of the prototype API (same JSON contract, 5 tasks); the real prototype could not be started in the sandbox because express was not installable",
+  "emulation": "mobile viewport 412x823, 4x CPU slowdown, 150 ms RTT, 1.6 Mbit/s down (Lighthouse-like mobile profile, applied through CDP; not Lighthouse itself)",
+  "runs": 7,
+  "median": {
+    "fcpMs": 316,
+    "lcpMs": 316,
+    "cls": 0,
+    "tbtMsApprox": 30,
+    "transferBytes": 9201,
+    "requests": 2,
+    "ttfbMs": 154
+  },
+  "fcpMsAll": [
+    444,
+    372,
+    268,
+    316,
+    304,
+    336,
+    264
+  ],
+  "lcpMsAll": [
+    444,
+    372,
+    268,
+    316,
+    304,
+    336,
+    264
+  ],
+  "consoleErrors": [],
+  "caveats": [
+    "Not a Lighthouse score: Lighthouse uses simulated throttling and different TBT/LCP definitions.",
+    "The mock API answers instantly; with the real server expect somewhat higher time to the rendered list.",
+    "No text compression was applied (HTML 9.2 kB over the wire)."
+  ],
+  "taskCountSweep": {
+    "method": "same page and emulation, N tasks returned by GET /api/tasks (no pagination), 5 runs, median",
+    "5": {
+      "fcpMs": 316,
+      "lcpMs": 316,
+      "cls": 0,
+      "tbtMsApprox": 30,
+      "transferBytes": 9201
+    },
+    "1000": {
+      "fcpMs": 292,
+      "lcpMs": 292,
+      "cls": 0,
+      "tbtMsApprox": 74,
+      "transferBytes": 153519
+    },
+    "5000": {
+      "fcpMs": 264,
+      "lcpMs": 264,
+      "cls": 0,
+      "tbtMsApprox": 490,
+      "transferBytes": 746850
+    },
+    "20000": {
+      "result": "first task row not visible within the 30 s timeout under the emulated slow mobile network and 4x CPU slowdown (about 3 MB JSON plus 20,000 DOM rows)"
+    }
+  },
+  "gzip": {
+    "htmlBytes": 8501,
+    "gzipBytes": 2621,
+    "note": "The server sends the HTML uncompressed (no compression middleware); gzip would save about 69%."
+  }
+}

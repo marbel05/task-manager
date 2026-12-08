@@ -428,7 +428,7 @@ All schema changes must follow expand-contract so both blue and green versions r
 
 ## 19. Performance workload and measurement
 
-The project is a REST API only. It has no browser frontend, HTML application, or client-side bundle. Lighthouse and browser Core Web Vitals (LCP, INP, CLS) therefore do not measure this service; HTTP latency, throughput, database operation duration, event-loop delay, CPU and memory are measured instead.
+The production service is a REST API. For the frontend measurements the repository contains a one-file browser UI (`src/prototypes/ui/index.html`: list, filter, create, change status, delete; no external resources, no framework) served at `/` by the static prototype (`src/prototypes/static-app.js`, port 3001, in-memory data) in front of the same API. Browser metrics (Lighthouse, Core Web Vitals) are measured on that page; the service itself is measured by HTTP latency, throughput, database operation duration, event-loop delay, CPU and memory. `npm run perf:lighthouse` (or `make lighthouse`) runs Lighthouse (mobile preset, simulated throttling) against the page and stores the HTML/JSON report and a summary in `reports/performance/lighthouse-*`.
 
 ### Workload model
 
@@ -461,6 +461,24 @@ The baseline comparison uses 5,000 pre-seeded tasks, 20 concurrent workers, 5 se
 The Node CPU profile identifies the repository's SQLite execution frame (native `better-sqlite3` statement execution and row materialization for the read operations) and Express JSON serialization as the largest sampled application paths. In the baseline profile, that SQLite execution frame accounted for about 23.6% of sampled CPU ticks (self time; the profile cannot separate list, status filter and get-by-ID, so attributing it to the full-list query is an inference supported by the 20,000-row scaling run) and Express `stringify` about 14.7%. SQLite transaction frames accounted for approximately 9.1%. These profiles include the loopback load client, so the percentages are profiler samples, not end-to-end CPU attribution.
 
 The profile below is from the first (Node.js 22.16.0) pass. The Node.js 24 profiles (`baseline-node24-run2.cpuprofile`, `after-node24-run2.cpuprofile`) are stored and summarized by the verifier when present. The SQLite plan shows `SCAN tasks` for the complete list and the status-filter query, and an integer-primary-key search for a single task. A temporary composite `(status, id DESC)` index was tested on the isolated 5,000-row dataset: it changed the filter plan to index search but increased the mean wall time of a 500-query batch from 568.19 ms to 660.07 ms (mean of three runs; about 1.14 ms versus 1.32 ms per query, 16.2% slower). Per-run values are in `reports/performance/sqlite-query-plan.json`; earlier drafts of this document quoted about 579 ms and 680 ms, which the stored report does not reproduce. No SQLite index was added because the measured workload did not justify it. The PostgreSQL deployment already has a separately managed status index (`idx_tasks_status_id ON tasks(status, id DESC)`); the SQLite result does not transfer to a different planner, so it was measured on PostgreSQL (see "PostgreSQL plans and index decision").
+
+### Frontend: web vitals and problems found
+
+Measured in the cloud sandbox with Chromium under a Lighthouse-like mobile emulation (412 px viewport, 4x CPU slowdown, 150 ms RTT, 1.6 Mbit/s), 7 runs, median; the API was a mock with the same JSON contract because the real prototype could not be started there (`web-vitals-sandbox-2026-12-08.json`, script `web-vitals-sandbox-method.cjs`). **These are not Lighthouse scores**; the real Lighthouse report is produced on a developer machine by `npm run perf:lighthouse`.
+
+| Tasks returned by `GET /api/tasks` |                    FCP = LCP (ms) | CLS | Total blocking time (ms) |            Transfer |
+| ---------------------------------- | --------------------------------: | --: | -----------------------: | ------------------: |
+| 5                                  |                               316 |   0 |                       30 | 9.2 kB (2 requests) |
+| 1,000                              |                               292 |   0 |                       74 |            153.5 kB |
+| 5,000                              |                               264 |   0 |                      490 |            746.9 kB |
+| 20,000                             | first row not visible within 30 s |   - |                        - |          about 3 MB |
+
+Problems found, from the data:
+
+1. **The list is not paginated, so the frontend inherits the repository's scaling problem.** The page shell paints at the same time regardless of data (FCP 264 to 316 ms), but blocking time grows from 30 ms at 5 tasks to 490 ms at 5,000 and the list does not render at all at 20,000 under a slow mobile profile. This is the same unbounded `findAll` that is bottleneck 1 on the server side (ADR 0012); pagination fixes both.
+2. **No text compression.** The server sends the 8.5 kB HTML uncompressed; gzip would make it 2.6 kB (-69%), and JSON list responses compress similarly well. Express has no compression middleware here, and it is normally applied by the reverse proxy in the hosted deployment.
+3. **No cache policy beyond the static `max-age` added for the page**; API responses carry no cache headers (correct for mutable task data).
+4. What is fine: no layout shift (CLS 0, the list has a reserved height), no render-blocking resources, no console errors, 2 requests, labelled form controls, keyboard focus styles, light and dark colour schemes.
 
 ### Results on Node.js 24 (authoritative baseline)
 

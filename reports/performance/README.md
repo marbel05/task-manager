@@ -10,6 +10,7 @@ npm run perf:profile       # or: make profile  (CPU/heap profiles)
 npm run perf:scaling       # or: make scaling  (10/20/40 workers, 20,000 tasks)
 npm run perf:plan          # SQLite EXPLAIN QUERY PLAN
 npm run perf:explain       # or: make explain  (PostgreSQL in a disposable Docker container)
+npm run perf:lighthouse    # or: make lighthouse  (needs Chrome; report goes to lighthouse-*.report.html)
 npm run perf:verify        # or: make perf-verify  (recompute figures, check documents)
 ```
 
@@ -25,6 +26,9 @@ To compare two versions, create a worktree of the baseline commit, copy `scripts
 - `postgres-explain-pg16-2026-12-06.json`: PostgreSQL 16.15 `EXPLAIN (ANALYZE, BUFFERS)` for the six repository statements at 5,000 and 20,000 rows, median of 7 repetitions, row counts and sizes.
 - `postgres-index-selectivity-pg16-2026-12-06.txt`: full output of `scripts/performance/postgres-explain.sql` (even versus skewed status distribution, with and without `idx_tasks_status_id`).
 - `reconciliation-2026-12-06.json`: output of `npm run perf:verify`. It recomputes means, standard deviations, exact permutation tests and CPU-profile shares from the primary files and checks that `standards/spec.md`, `standards/architecture-audit.md` and `DEFENSE.md` state the same values and none of the withdrawn claims.
+
+- `web-vitals-sandbox-2026-12-08.json` and `web-vitals-sandbox-method.cjs`: web vitals of the prototype UI measured with Playwright/Chromium under a mobile emulation in a cloud sandbox (not Lighthouse scores; mock API).
+- `lighthouse-*.report.html/.json/.summary.json`: output of `npm run perf:lighthouse` once it has been run.
 
 ## Files kept as history or evidence of variance (not used for conclusions)
 

@@ -37,6 +37,7 @@
     "perf:scaling": "node scripts/performance/scaling.js",
     "perf:plan": "node scripts/performance/sqlite-plan.js",
     "perf:explain": "node scripts/performance/explain-docker.js",
+    "perf:lighthouse": "node scripts/performance/lighthouse.js",
     "perf:verify": "node scripts/performance/verify-reports.js"
   },
   "repository": {

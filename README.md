@@ -106,20 +106,21 @@ npm run check
 
 Performance checks (isolated temporary SQLite data; results are written to `reports/performance/`). Every command exists as a `make` target and as an `npm run` script, so Windows without `make` works too:
 
-| What                                                           | make               | npm                    |
-| -------------------------------------------------------------- | ------------------ | ---------------------- |
-| Repeatable HTTP load test (20 workers, 5,000 tasks, 3 x 5 s)   | `make load`        | `npm run perf:load`    |
-| Same workload with CPU and heap profiles (`*.cpuprofile`)      | `make profile`     | `npm run perf:profile` |
-| 10 / 20 / 40 workers and 20,000 tasks                          | `make scaling`     | `npm run perf:scaling` |
-| SQLite `EXPLAIN QUERY PLAN` and index experiment               | -                  | `npm run perf:plan`    |
-| PostgreSQL `EXPLAIN (ANALYZE, BUFFERS)` and pool wait (Docker) | `make explain`     | `npm run perf:explain` |
-| Recompute every documented figure and check the documents      | `make perf-verify` | `npm run perf:verify`  |
+| What                                                           | make               | npm                       |
+| -------------------------------------------------------------- | ------------------ | ------------------------- |
+| Repeatable HTTP load test (20 workers, 5,000 tasks, 3 x 5 s)   | `make load`        | `npm run perf:load`       |
+| Same workload with CPU and heap profiles (`*.cpuprofile`)      | `make profile`     | `npm run perf:profile`    |
+| 10 / 20 / 40 workers and 20,000 tasks                          | `make scaling`     | `npm run perf:scaling`    |
+| SQLite `EXPLAIN QUERY PLAN` and index experiment               | -                  | `npm run perf:plan`       |
+| PostgreSQL `EXPLAIN (ANALYZE, BUFFERS)` and pool wait (Docker) | `make explain`     | `npm run perf:explain`    |
+| Lighthouse (mobile) against the prototype UI (needs Chrome)    | `make lighthouse`  | `npm run perf:lighthouse` |
+| Recompute every documented figure and check the documents      | `make perf-verify` | `npm run perf:verify`     |
 
 Pass parameters through npm after `--`, for example `npm run perf:load -- --concurrency=40 --dataset=20000`, or through make variables: `make load LOAD_CONCURRENCY=40 LOAD_DURATION=10 LOAD_DATASET=20000 LOAD_REPETITIONS=3`. For a before/after comparison run both sides interleaved on the same machine (see `reports/performance/README.md`); single runs vary by about 10%. The index/selectivity experiment can also be run by hand: `Get-Content scripts/performance/postgres-explain.sql | docker exec -i <postgres-container> psql -U postgres`.
 
 The service version is available at `GET /version` (`{"version": "...", "sha": "..."}`) and readiness at `GET /health`.
 
-The API has no browser frontend, so Lighthouse/Core Web Vitals are not applicable. Regenerate the public declaration file with `tsc -p packages/task-repository/tsconfig.json` when changing the TypeScript contract (requires a TypeScript compiler in the development environment).
+The static prototype serves a small browser UI at `/` (port 3001, `node src/prototypes/static-server.js`); `npm run perf:lighthouse` (or `make lighthouse`) runs Lighthouse against it (needs Chrome). Regenerate the public declaration file with `tsc -p packages/task-repository/tsconfig.json` when changing the TypeScript contract (requires a TypeScript compiler in the development environment).
 
 Individual checks:
 

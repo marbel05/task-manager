@@ -72,7 +72,7 @@ Historical verification note: the first audit snapshot used Node.js 22.16.0 alth
 - The archive includes a populated ignored `data/tasks.db`; it was not opened, modified, or used for performance tests. Every benchmark creates and removes its own temporary database.
 - Project engine requirement: Node.js `>=24 <25`. The available runtime for this local audit was Node.js `v22.16.0` / npm `10.9.2`. The runtime mismatch is a limitation; the same local runtime was used for before/after comparisons.
 - `npm ci` could not complete because registry DNS resolution returned `EAI_AGAIN`. The archive's dependency snapshot was restored and used for tests. No dependency manifest or lockfile change was made.
-- No frontend exists: the application is an Express REST API. Lighthouse and browser Core Web Vitals are not applicable.
+- (First pass) No frontend existed: the application was an Express REST API. A browser UI was added in the third pass.
 - No local PostgreSQL server, `psql`, Docker, or `DATABASE_URL` was available. PostgreSQL `EXPLAIN (ANALYZE, BUFFERS)`, pool-wait measurements and the local PostgreSQL smoke test could not be run. PostgreSQL-specific checks remain in the existing CI workflow.
 
 ### Methodology
@@ -267,5 +267,5 @@ The base module does not know implementations: `packages/task-repository/src/ind
 - Pool wait is **measured** (Docker, PostgreSQL 16.16): 50 clients on a pool of 10 holding connections about 10 ms wait p50 47.86 ms, p95 69.87 ms, max 70.08 ms. The measurement is synthetic and covers queueing only; there is no measurement under the real application workload.
 - Scaling at 10, 20 and 40 workers and 20,000 tasks was run under the High performance power plan (`scaling-*-2026-12-08T16-*.json`): steady-state throughput 388.3, 397.1 and 385.0 RPS with mean latency 25.7, 50.2 and 103.3 ms (saturation, Little's law), and 119.6 RPS with `findAll` 5.87 ms at 20,000 tasks (-69% throughput, 4.0x `findAll`). Details in `standards/spec.md` section 19.
 - **Separate-process load generator**, so server CPU is not mixed with client CPU.
-- **Frontend metrics**: not applicable, the project is a REST API with no browser client (Lighthouse and Core Web Vitals have nothing to measure).
+- **Real Lighthouse report**: the frontend page and the runner exist (`npm run perf:lighthouse`), and sandbox web vitals were measured (spec section 19), but the Lighthouse report itself has to be produced on a machine with Chrome and has not been recorded yet.
 - The Node.js 24 CPU profiles (`*-node24-run2.cpuprofile`) are stored; their self-time shares are computed by the verifier when the files are present and are not quoted here.
