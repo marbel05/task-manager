@@ -1,19 +1,11 @@
 import { createHash } from 'node:crypto';
 import { DatabaseError, IdempotencyConflictError } from '../errors/app-errors.js';
 
-export function createPostgresTaskRepository({ db, logger }) {
-  const log = logger.child({ layer: 'repository' });
-  async function execute(operation, work) {
-    const started = performance.now();
+export function createPostgresTaskRepository({ db }) {
+  async function execute(work) {
     try {
-      const result = await work();
-      log.info('Database operation completed', {
-        operation,
-        durationMs: Math.round((performance.now() - started) * 1000) / 1000,
-      });
-      return result;
+      return await work();
     } catch (error) {
-      log.error('Database operation failed', { operation, error });
       if (error instanceof IdempotencyConflictError) {
         throw error;
       }
@@ -23,7 +15,6 @@ export function createPostgresTaskRepository({ db, logger }) {
   return {
     findAll(status) {
       return execute(
-        'findAll',
         async () =>
           (
             await db.query(
@@ -37,12 +28,11 @@ export function createPostgresTaskRepository({ db, logger }) {
     },
     findById(id) {
       return execute(
-        'findById',
         async () => (await db.query('SELECT * FROM tasks WHERE id=$1', [id])).rows[0] ?? null,
       );
     },
     create(task, { idempotencyKey, userId = 'system' } = {}) {
-      return execute('create', async () => {
+      return execute(async () => {
         const client = await db.connect();
         try {
           await client.query('BEGIN');
@@ -90,7 +80,7 @@ export function createPostgresTaskRepository({ db, logger }) {
       });
     },
     update(id, fields) {
-      return execute('update', async () => {
+      return execute(async () => {
         const client = await db.connect();
         try {
           await client.query('BEGIN');
@@ -122,7 +112,6 @@ export function createPostgresTaskRepository({ db, logger }) {
     },
     remove(id) {
       return execute(
-        'remove',
         async () => (await db.query('DELETE FROM tasks WHERE id=$1', [id])).rowCount > 0,
       );
     },

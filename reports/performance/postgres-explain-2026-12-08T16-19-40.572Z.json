@@ -1,0 +1,165 @@
+{
+  "generatedAt": "2026-12-08T16:19:40.572Z",
+  "runtime": "v24.14.0",
+  "datasetRows": 5000,
+  "server": "16.16",
+  "statements": {
+    "list": {
+      "sql": "SELECT * FROM tasks ORDER BY id DESC",
+      "planningTimeMs": 0.188,
+      "executionTimeMs": 0.414,
+      "nodes": [
+        {
+          "nodeType": "Index Scan",
+          "relation": "tasks",
+          "index": "tasks_pkey",
+          "estimatedRows": 5000,
+          "actualRows": 5000,
+          "actualLoops": 1,
+          "sharedHitBlocks": 83,
+          "sharedReadBlocks": 0
+        }
+      ]
+    },
+    "filterByStatusWithIndex": {
+      "sql": "SELECT * FROM tasks WHERE status='todo' ORDER BY id DESC",
+      "planningTimeMs": 0.03,
+      "executionTimeMs": 0.419,
+      "nodes": [
+        {
+          "nodeType": "Index Scan",
+          "relation": "tasks",
+          "index": "tasks_pkey",
+          "estimatedRows": 1666,
+          "actualRows": 1666,
+          "actualLoops": 1,
+          "sharedHitBlocks": 83,
+          "sharedReadBlocks": 0
+        }
+      ]
+    },
+    "getById": {
+      "sql": "SELECT * FROM tasks WHERE id=2500",
+      "planningTimeMs": 0.033,
+      "executionTimeMs": 0.026,
+      "nodes": [
+        {
+          "nodeType": "Index Scan",
+          "relation": "tasks",
+          "index": "tasks_pkey",
+          "estimatedRows": 1,
+          "actualRows": 1,
+          "actualLoops": 1,
+          "sharedHitBlocks": 6,
+          "sharedReadBlocks": 0
+        }
+      ]
+    },
+    "create": {
+      "sql": "INSERT INTO tasks(title,description,status,deadline) VALUES('x','y','todo',NULL) RETURNING *",
+      "planningTimeMs": 0.011,
+      "executionTimeMs": 0.053,
+      "nodes": [
+        {
+          "nodeType": "ModifyTable",
+          "relation": "tasks",
+          "estimatedRows": 1,
+          "actualRows": 1,
+          "actualLoops": 1,
+          "sharedHitBlocks": 5,
+          "sharedReadBlocks": 2
+        },
+        {
+          "nodeType": "Result",
+          "estimatedRows": 1,
+          "actualRows": 1,
+          "actualLoops": 1,
+          "sharedHitBlocks": 1,
+          "sharedReadBlocks": 0
+        }
+      ]
+    },
+    "update": {
+      "sql": "UPDATE tasks SET title='x',description='y',status='done',deadline=NULL,updated_at=now() WHERE id=2500 RETURNING *",
+      "planningTimeMs": 0.058,
+      "executionTimeMs": 0.146,
+      "nodes": [
+        {
+          "nodeType": "ModifyTable",
+          "relation": "tasks",
+          "estimatedRows": 1,
+          "actualRows": 1,
+          "actualLoops": 1,
+          "sharedHitBlocks": 10,
+          "sharedReadBlocks": 1
+        },
+        {
+          "nodeType": "Index Scan",
+          "relation": "tasks",
+          "index": "tasks_pkey",
+          "estimatedRows": 1,
+          "actualRows": 1,
+          "actualLoops": 1,
+          "sharedHitBlocks": 3,
+          "sharedReadBlocks": 0
+        }
+      ]
+    },
+    "remove": {
+      "sql": "DELETE FROM tasks WHERE id=2500",
+      "planningTimeMs": 0.026,
+      "executionTimeMs": 0.047,
+      "nodes": [
+        {
+          "nodeType": "ModifyTable",
+          "relation": "tasks",
+          "estimatedRows": 0,
+          "actualRows": 0,
+          "actualLoops": 1,
+          "sharedHitBlocks": 6,
+          "sharedReadBlocks": 0
+        },
+        {
+          "nodeType": "Index Scan",
+          "relation": "tasks",
+          "index": "tasks_pkey",
+          "estimatedRows": 1,
+          "actualRows": 1,
+          "actualLoops": 1,
+          "sharedHitBlocks": 5,
+          "sharedReadBlocks": 0
+        }
+      ]
+    },
+    "filterByStatusWithoutIndex": {
+      "sql": "SELECT * FROM tasks WHERE status='todo' ORDER BY id DESC",
+      "planningTimeMs": 0.147,
+      "executionTimeMs": 0.425,
+      "nodes": [
+        {
+          "nodeType": "Index Scan",
+          "relation": "tasks",
+          "index": "tasks_pkey",
+          "estimatedRows": 1666,
+          "actualRows": 1666,
+          "actualLoops": 1,
+          "sharedHitBlocks": 84,
+          "sharedReadBlocks": 0
+        }
+      ]
+    }
+  },
+  "poolWait": {
+    "poolMax": 10,
+    "concurrentClients": 50,
+    "holdTimeMs": 10,
+    "waitMs": {
+      "min": 24.1139,
+      "p50": 47.85999999999996,
+      "p95": 69.86669999999998,
+      "max": 70.07580000000002
+    },
+    "note": "Synthetic: each client holds a connection for ~10 ms; it measures pool queueing, not application latency."
+  },
+  "tableSizeMiB": 0.7578125
+}

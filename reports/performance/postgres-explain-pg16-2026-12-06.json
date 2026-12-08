@@ -1,0 +1,457 @@
+{
+  "generatedAt": "2026-12-06T16:11:31.185106Z",
+  "tool": "psql harness running the same six statements as scripts/performance/postgres-explain.js (the Node script needs the pg driver, which could not be installed here)",
+  "datasets": {
+    "5000": {
+      "rows": 5000,
+      "rowCounts": {
+        "tasks": 5000,
+        "byStatus": {
+          "done": 1667,
+          "in_progress": 1667,
+          "todo": 1666
+        }
+      },
+      "sizes": {
+        "tableBytes": 442368,
+        "indexBytes": 188416,
+        "pkeyBytes": 131072
+      },
+      "statements": {
+        "list": {
+          "sql": "SELECT * FROM tasks ORDER BY id DESC",
+          "repetitions": 7,
+          "executionTimeMs": {
+            "median": 0.61,
+            "min": 0.571,
+            "max": 0.9
+          },
+          "planningTimeMs": {
+            "median": 0.217
+          },
+          "nodes": [
+            {
+              "Node Type": "Index Scan",
+              "Relation Name": "tasks",
+              "Index Name": "tasks_pkey",
+              "Plan Rows": 5000,
+              "Actual Rows": 5000,
+              "Actual Loops": 1,
+              "Shared Hit Blocks": 83,
+              "Shared Read Blocks": 0
+            }
+          ]
+        },
+        "filterByStatusWithIndex": {
+          "sql": "SELECT * FROM tasks WHERE status='todo' ORDER BY id DESC",
+          "repetitions": 7,
+          "executionTimeMs": {
+            "median": 0.539,
+            "min": 0.504,
+            "max": 0.549
+          },
+          "planningTimeMs": {
+            "median": 0.233
+          },
+          "nodes": [
+            {
+              "Node Type": "Index Scan",
+              "Relation Name": "tasks",
+              "Index Name": "tasks_pkey",
+              "Plan Rows": 1666,
+              "Actual Rows": 1666,
+              "Actual Loops": 1,
+              "Shared Hit Blocks": 83,
+              "Shared Read Blocks": 0
+            }
+          ]
+        },
+        "getById": {
+          "sql": "SELECT * FROM tasks WHERE id=2500",
+          "repetitions": 7,
+          "executionTimeMs": {
+            "median": 0.048,
+            "min": 0.046,
+            "max": 0.048
+          },
+          "planningTimeMs": {
+            "median": 0.236
+          },
+          "nodes": [
+            {
+              "Node Type": "Index Scan",
+              "Relation Name": "tasks",
+              "Index Name": "tasks_pkey",
+              "Plan Rows": 1,
+              "Actual Rows": 1,
+              "Actual Loops": 1,
+              "Shared Hit Blocks": 6,
+              "Shared Read Blocks": 0
+            }
+          ]
+        },
+        "create": {
+          "sql": "INSERT INTO tasks(title,description,status,deadline) VALUES('x','y','todo',NULL) RETURNING *",
+          "repetitions": 7,
+          "executionTimeMs": {
+            "median": 0.191,
+            "min": 0.157,
+            "max": 0.342
+          },
+          "planningTimeMs": {
+            "median": 0.067
+          },
+          "nodes": [
+            {
+              "Node Type": "ModifyTable",
+              "Relation Name": "tasks",
+              "Index Name": null,
+              "Plan Rows": 1,
+              "Actual Rows": 1,
+              "Actual Loops": 1,
+              "Shared Hit Blocks": 71,
+              "Shared Read Blocks": 0
+            },
+            {
+              "Node Type": "Result",
+              "Relation Name": null,
+              "Index Name": null,
+              "Plan Rows": 1,
+              "Actual Rows": 1,
+              "Actual Loops": 1,
+              "Shared Hit Blocks": 10,
+              "Shared Read Blocks": 0
+            }
+          ]
+        },
+        "update": {
+          "sql": "UPDATE tasks SET title='x',description='y',status='done',deadline=NULL,updated_at=now() WHERE id=2500 RETURNING *",
+          "repetitions": 7,
+          "executionTimeMs": {
+            "median": 0.154,
+            "min": 0.145,
+            "max": 0.182
+          },
+          "planningTimeMs": {
+            "median": 0.252
+          },
+          "nodes": [
+            {
+              "Node Type": "ModifyTable",
+              "Relation Name": "tasks",
+              "Index Name": null,
+              "Plan Rows": 1,
+              "Actual Rows": 1,
+              "Actual Loops": 1,
+              "Shared Hit Blocks": 21,
+              "Shared Read Blocks": 0
+            },
+            {
+              "Node Type": "Index Scan",
+              "Relation Name": "tasks",
+              "Index Name": "tasks_pkey",
+              "Plan Rows": 1,
+              "Actual Rows": 1,
+              "Actual Loops": 1,
+              "Shared Hit Blocks": 8,
+              "Shared Read Blocks": 0
+            }
+          ]
+        },
+        "remove": {
+          "sql": "DELETE FROM tasks WHERE id=2500",
+          "repetitions": 7,
+          "executionTimeMs": {
+            "median": 0.106,
+            "min": 0.085,
+            "max": 0.138
+          },
+          "planningTimeMs": {
+            "median": 0.26
+          },
+          "nodes": [
+            {
+              "Node Type": "ModifyTable",
+              "Relation Name": "tasks",
+              "Index Name": null,
+              "Plan Rows": 0,
+              "Actual Rows": 0,
+              "Actual Loops": 1,
+              "Shared Hit Blocks": 7,
+              "Shared Read Blocks": 0
+            },
+            {
+              "Node Type": "Index Scan",
+              "Relation Name": "tasks",
+              "Index Name": "tasks_pkey",
+              "Plan Rows": 1,
+              "Actual Rows": 1,
+              "Actual Loops": 1,
+              "Shared Hit Blocks": 6,
+              "Shared Read Blocks": 0
+            }
+          ]
+        },
+        "filterByStatusWithoutIndex": {
+          "sql": "SELECT * FROM tasks WHERE status='todo' ORDER BY id DESC",
+          "repetitions": 7,
+          "executionTimeMs": {
+            "median": 0.863,
+            "min": 0.552,
+            "max": 0.897
+          },
+          "planningTimeMs": {
+            "median": 0.308
+          },
+          "nodes": [
+            {
+              "Node Type": "Index Scan",
+              "Relation Name": "tasks",
+              "Index Name": "tasks_pkey",
+              "Plan Rows": 1666,
+              "Actual Rows": 1666,
+              "Actual Loops": 1,
+              "Shared Hit Blocks": 83,
+              "Shared Read Blocks": 0
+            }
+          ]
+        }
+      }
+    },
+    "20000": {
+      "rows": 20000,
+      "rowCounts": {
+        "tasks": 20000,
+        "byStatus": {
+          "done": 6667,
+          "in_progress": 6667,
+          "todo": 6666
+        }
+      },
+      "sizes": {
+        "tableBytes": 1744896,
+        "indexBytes": 704512,
+        "pkeyBytes": 466944
+      },
+      "statements": {
+        "list": {
+          "sql": "SELECT * FROM tasks ORDER BY id DESC",
+          "repetitions": 7,
+          "executionTimeMs": {
+            "median": 2.38,
+            "min": 2.288,
+            "max": 3.873
+          },
+          "planningTimeMs": {
+            "median": 0.256
+          },
+          "nodes": [
+            {
+              "Node Type": "Index Scan",
+              "Relation Name": "tasks",
+              "Index Name": "tasks_pkey",
+              "Plan Rows": 20000,
+              "Actual Rows": 20000,
+              "Actual Loops": 1,
+              "Shared Hit Blocks": 324,
+              "Shared Read Blocks": 0
+            }
+          ]
+        },
+        "filterByStatusWithIndex": {
+          "sql": "SELECT * FROM tasks WHERE status='todo' ORDER BY id DESC",
+          "repetitions": 7,
+          "executionTimeMs": {
+            "median": 2.19,
+            "min": 2.041,
+            "max": 3.298
+          },
+          "planningTimeMs": {
+            "median": 0.312
+          },
+          "nodes": [
+            {
+              "Node Type": "Index Scan",
+              "Relation Name": "tasks",
+              "Index Name": "tasks_pkey",
+              "Plan Rows": 6666,
+              "Actual Rows": 6666,
+              "Actual Loops": 1,
+              "Shared Hit Blocks": 324,
+              "Shared Read Blocks": 0
+            }
+          ]
+        },
+        "getById": {
+          "sql": "SELECT * FROM tasks WHERE id=10000",
+          "repetitions": 7,
+          "executionTimeMs": {
+            "median": 0.075,
+            "min": 0.058,
+            "max": 0.082
+          },
+          "planningTimeMs": {
+            "median": 0.408
+          },
+          "nodes": [
+            {
+              "Node Type": "Index Scan",
+              "Relation Name": "tasks",
+              "Index Name": "tasks_pkey",
+              "Plan Rows": 1,
+              "Actual Rows": 1,
+              "Actual Loops": 1,
+              "Shared Hit Blocks": 6,
+              "Shared Read Blocks": 0
+            }
+          ]
+        },
+        "create": {
+          "sql": "INSERT INTO tasks(title,description,status,deadline) VALUES('x','y','todo',NULL) RETURNING *",
+          "repetitions": 7,
+          "executionTimeMs": {
+            "median": 0.249,
+            "min": 0.195,
+            "max": 0.309
+          },
+          "planningTimeMs": {
+            "median": 0.094
+          },
+          "nodes": [
+            {
+              "Node Type": "ModifyTable",
+              "Relation Name": "tasks",
+              "Index Name": null,
+              "Plan Rows": 1,
+              "Actual Rows": 1,
+              "Actual Loops": 1,
+              "Shared Hit Blocks": 70,
+              "Shared Read Blocks": 0
+            },
+            {
+              "Node Type": "Result",
+              "Relation Name": null,
+              "Index Name": null,
+              "Plan Rows": 1,
+              "Actual Rows": 1,
+              "Actual Loops": 1,
+              "Shared Hit Blocks": 10,
+              "Shared Read Blocks": 0
+            }
+          ]
+        },
+        "update": {
+          "sql": "UPDATE tasks SET title='x',description='y',status='done',deadline=NULL,updated_at=now() WHERE id=10000 RETURNING *",
+          "repetitions": 7,
+          "executionTimeMs": {
+            "median": 0.203,
+            "min": 0.168,
+            "max": 0.256
+          },
+          "planningTimeMs": {
+            "median": 0.323
+          },
+          "nodes": [
+            {
+              "Node Type": "ModifyTable",
+              "Relation Name": "tasks",
+              "Index Name": null,
+              "Plan Rows": 1,
+              "Actual Rows": 1,
+              "Actual Loops": 1,
+              "Shared Hit Blocks": 21,
+              "Shared Read Blocks": 0
+            },
+            {
+              "Node Type": "Index Scan",
+              "Relation Name": "tasks",
+              "Index Name": "tasks_pkey",
+              "Plan Rows": 1,
+              "Actual Rows": 1,
+              "Actual Loops": 1,
+              "Shared Hit Blocks": 8,
+              "Shared Read Blocks": 0
+            }
+          ]
+        },
+        "remove": {
+          "sql": "DELETE FROM tasks WHERE id=10000",
+          "repetitions": 7,
+          "executionTimeMs": {
+            "median": 0.13,
+            "min": 0.083,
+            "max": 0.14
+          },
+          "planningTimeMs": {
+            "median": 0.277
+          },
+          "nodes": [
+            {
+              "Node Type": "ModifyTable",
+              "Relation Name": "tasks",
+              "Index Name": null,
+              "Plan Rows": 0,
+              "Actual Rows": 0,
+              "Actual Loops": 1,
+              "Shared Hit Blocks": 7,
+              "Shared Read Blocks": 0
+            },
+            {
+              "Node Type": "Index Scan",
+              "Relation Name": "tasks",
+              "Index Name": "tasks_pkey",
+              "Plan Rows": 1,
+              "Actual Rows": 1,
+              "Actual Loops": 1,
+              "Shared Hit Blocks": 6,
+              "Shared Read Blocks": 0
+            }
+          ]
+        },
+        "filterByStatusWithoutIndex": {
+          "sql": "SELECT * FROM tasks WHERE status='todo' ORDER BY id DESC",
+          "repetitions": 7,
+          "executionTimeMs": {
+            "median": 3.336,
+            "min": 2.011,
+            "max": 3.411
+          },
+          "planningTimeMs": {
+            "median": 0.302
+          },
+          "nodes": [
+            {
+              "Node Type": "Index Scan",
+              "Relation Name": "tasks",
+              "Index Name": "tasks_pkey",
+              "Plan Rows": 6666,
+              "Actual Rows": 6666,
+              "Actual Loops": 1,
+              "Shared Hit Blocks": 324,
+              "Shared Read Blocks": 0
+            }
+          ]
+        }
+      }
+    }
+  },
+  "server": "16.15 (Ubuntu 16.15-0ubuntu0.24.04.1)",
+  "config": {
+    "shared_buffers": "128MB",
+    "fsync": "on",
+    "synchronous_commit": "on",
+    "random_page_cost": "4",
+    "work_mem": "4MB"
+  },
+  "host": {
+    "vcpu": 2
+  },
+  "environment": {
+    "host": "Claude Code cloud sandbox, Linux x64, 2 vCPU, 8 GB RAM",
+    "postgres": "PostgreSQL 16.15 (Ubuntu package), local unix socket, shared_buffers=128MB, fsync=on",
+    "notRepresentative": "Not a production database: no network hop, tiny working set that is entirely in shared buffers (all reads are shared hits, 0 disk reads), noisy shared VM. Use for plan shapes and growth with row count, not for absolute capacity."
+  },
+  "method": "Each statement: 7 repetitions of EXPLAIN (ANALYZE, BUFFERS, FORMAT JSON); write statements wrapped in BEGIN/ROLLBACK; median, min and max execution time stored. Schema created per dataset and dropped afterwards; index idx_tasks_status_id (status, id DESC) present except for filterByStatusWithoutIndex.",
+  "poolWait": null,
+  "poolWaitNote": "Not measured here: needs the pg driver. Run `npm run perf:explain` (Docker) to add it."
+}

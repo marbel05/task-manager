@@ -45,7 +45,7 @@ The application follows a modular layered architecture. Every layer is created b
 - `src/controllers/task.controller.js` validates the task ID, calls the service, and writes HTTP responses.
 - `src/services/task.service.js` validates input, applies business rules, and raises `ValidationError` and `NotFoundError`.
 - `src/validation/task.validation.js` contains the validation rules shared by create and update.
-- `src/repositories/task.repository.js` is the only module that executes SQL queries and transactions.
+- `packages/task-repository/` defines the database-agnostic repository contract and runtime facade. `src/container.js` selects and injects a concrete adapter. `src/repositories/sqlite-task.adapter.js` and `src/repositories/postgres-task.repository.js` own their respective SQL and transactions. `src/repositories/task.repository.js` remains as a backward-compatible factory for existing callers and tests.
 - `src/config/database.js` opens SQLite locally or a PostgreSQL pool when `DATABASE_URL` is set. Hosted startup runs only structural migrations through `src/config/migrate.js`, then performs a database readiness check before accepting traffic. Data migrations, seed, and index creation are separate explicit operations.
 - `src/errors/app-errors.js` defines `AppError`, `ValidationError`, `NotFoundError`, `IdempotencyConflictError`, `DatabaseError`, and `DatabaseBusyError`.
 - `src/middleware/` contains the request context, request logging, the unknown-route handler, and the global error handler.
@@ -252,7 +252,7 @@ All scenarios pass through the request context, the request logger, the JSON par
 
 ## 7. SQL Queries
 
-Only `src/repositories/task.repository.js` executes these queries, and `src/config/database.js` executes the schema and the startup check. All of them are prepared statements with bound parameters. No SQL is built by string concatenation.
+The SQLite queries are executed by `src/repositories/sqlite-task.adapter.js`; PostgreSQL equivalents are in `src/repositories/postgres-task.repository.js`. `src/config/database.js` executes schema creation and the startup check. Statements use bound parameters; no SQL is built by concatenating user input.
 
 | ID  | Operation                | SQL                                                                                                                       |
 | --- | ------------------------ | ------------------------------------------------------------------------------------------------------------------------- |
@@ -425,3 +425,121 @@ All schema changes must follow expand-contract so both blue and green versions r
 - **CD target:** every commit that reaches `main` with green CI is deployed automatically to staging (blue-green on Render behind a Cloudflare Worker), reachable from the internet; production is a manual, approved dispatch.
 - **Audit:** `node scripts/audit-ci.js` injects one violation per check, runs the CI command, and requires a non-zero exit code; results are in `AUDIT_CI.md`. The GitHub-side audit (red PR, blocked merge) is documented there too.
 - **Regression tests:** `tests/unit/ci-boundaries.test.js` fails if CI gains deployment/database secrets, if any workflow or script uses SSH, or if container start runs anything but structural migrations.
+
+## 19. Performance workload and measurement
+
+The project is a REST API only. It has no browser frontend, HTML application, or client-side bundle. Lighthouse and browser Core Web Vitals (LCP, INP, CLS) therefore do not measure this service; HTTP latency, throughput, database operation duration, event-loop delay, CPU and memory are measured instead.
+
+### Workload model
+
+The reproducible load script is `scripts/performance/load-test.js`. It starts the existing Express application against a new temporary SQLite database, seeds a configurable number of tasks, and removes the temporary directory after the run. It never opens `data/tasks.db` or a configured production database. Each worker repeatedly performs this request mix:
+
+| Scenario       | HTTP operation               | Share of generated HTTP requests |  Typical concurrency | Operation volume                     | Character / evaluation                                                       |
+| -------------- | ---------------------------- | -------------------------------: | -------------------: | ------------------------------------ | ---------------------------------------------------------------------------- |
+| Full task list | `GET /api/tasks`             |                            28.6% | 10 / 20 / 40 workers | 8 per 28-operation cycle             | Read-heavy; full row materialization and JSON payload size; RPS, p50/p95/p99 |
+| Status filter  | `GET /api/tasks?status=todo` |                            14.3% | 10 / 20 / 40 workers | 4 per cycle                          | Read-heavy; filter scan and sorting; latency and query plan                  |
+| Single task    | `GET /api/tasks/:id`         |                            14.3% | 10 / 20 / 40 workers | 4 per cycle                          | Primary-key lookup; latency and database operation duration                  |
+| Create         | `POST /api/tasks`            |                            14.3% | 10 / 20 / 40 workers | 4 per cycle                          | Write transaction; successful response and error count                       |
+| Update         | `PATCH /api/tasks/:id`       |                            14.3% | 10 / 20 / 40 workers | 4 per cycle, paired with each create | Write transaction; latency and database operation duration                   |
+| Delete         | `DELETE /api/tasks/:id`      |                            14.3% | 10 / 20 / 40 workers | 4 per cycle, paired with each create | Write operation; latency and successful status                               |
+
+The baseline comparison uses 5,000 pre-seeded tasks, 20 concurrent workers, 5 seconds per repetition and 3 repetitions. Separate scaling runs use 10 and 40 workers. Every worker uses the same deterministic request mix. The create/update/delete sequence creates a temporary task and removes it before the next cycle, so the dataset does not grow during a run.
+
+### Measurement and reproduction
+
+- `make load` runs the repeated HTTP load test. Parameters can be overridden with `LOAD_CONCURRENCY`, `LOAD_DURATION`, `LOAD_DATASET`, and `LOAD_REPETITIONS`.
+- `make profile` runs the same workload with Node.js CPU and heap profiling enabled.
+- `node scripts/performance/sqlite-plan.js` produces `reports/performance/sqlite-query-plan.json` using `EXPLAIN QUERY PLAN` on an isolated in-memory database.
+- Each load result includes RPS, mean/p50/p95/p99/max response latency, errors, per-operation latency, repository database-operation duration, process CPU time, RSS/heap usage and event-loop delay.
+- The load generator and server run in the same Node process on loopback. CPU time includes both server and HTTP client work; network wait is not independently isolated. SQLite repository durations are separately recorded from repository logs.
+- Two generations of reports exist. The first audit pass ran on Node.js v22.16.0 (Linux) and is kept as history (`baseline-final-*`, `load-2026-12-06T15-02-*`, `*.cpuprofile`). The authoritative comparison was repeated on the required runtime, Node.js v24.14.0 (Windows, High performance power plan): `ab-baseline-r1..r3-*` and `ab-after-r1..r3-*`, baseline and after interleaved. Those are the numbers quoted under "Results on Node.js 24". Node.js 24 runs made earlier with the Balanced power plan (`baseline-node24-*`, `after-node24-*`) varied by a factor of two between identical repetitions (95 to 196 RPS) and are kept only as evidence of that effect.
+- `node scripts/performance/verify-reports.js` recomputes every figure below from the primary JSON files (including an exact permutation test for the before/after difference) and fails if this document, `standards/architecture-audit.md` or `DEFENSE.md` disagree with them.
+- PostgreSQL `EXPLAIN (ANALYZE, BUFFERS)` was measured on PostgreSQL 16.15 for the six repository statements at 5,000 and 20,000 rows (`postgres-explain-pg16-2026-12-06.json`) and for the status-index selectivity experiment (`postgres-index-selectivity-pg16-2026-12-06.txt`, reproducible with `scripts/performance/postgres-explain.sql`). That server was a local PostgreSQL in a cloud sandbox, so plan shapes and growth factors are meaningful but absolute milliseconds are not production figures. Connection-pool wait is measured only by `scripts/performance/postgres-explain.js` (`npm run perf:explain`, which starts a disposable Docker PostgreSQL); that measurement has not been recorded yet.
+
+### Initial bottleneck evidence
+
+The Node CPU profile identifies the repository's SQLite execution frame (native `better-sqlite3` statement execution and row materialization for the read operations) and Express JSON serialization as the largest sampled application paths. In the baseline profile, that SQLite execution frame accounted for about 23.6% of sampled CPU ticks (self time; the profile cannot separate list, status filter and get-by-ID, so attributing it to the full-list query is an inference supported by the 20,000-row scaling run) and Express `stringify` about 14.7%. SQLite transaction frames accounted for approximately 9.1%. These profiles include the loopback load client, so the percentages are profiler samples, not end-to-end CPU attribution.
+
+The profile below is from the first (Node.js 22.16.0) pass. The Node.js 24 profiles (`baseline-node24-run2.cpuprofile`, `after-node24-run2.cpuprofile`) are stored and summarized by the verifier when present. The SQLite plan shows `SCAN tasks` for the complete list and the status-filter query, and an integer-primary-key search for a single task. A temporary composite `(status, id DESC)` index was tested on the isolated 5,000-row dataset: it changed the filter plan to index search but increased the mean wall time of a 500-query batch from 568.19 ms to 660.07 ms (mean of three runs; about 1.14 ms versus 1.32 ms per query, 16.2% slower). Per-run values are in `reports/performance/sqlite-query-plan.json`; earlier drafts of this document quoted about 579 ms and 680 ms, which the stored report does not reproduce. No SQLite index was added because the measured workload did not justify it. The PostgreSQL deployment already has a separately managed status index (`idx_tasks_status_id ON tasks(status, id DESC)`); the SQLite result does not transfer to a different planner, so it was measured on PostgreSQL (see "PostgreSQL plans and index decision").
+
+### Results on Node.js 24 (authoritative baseline)
+
+Setup: Node.js v24.14.0, Windows, High performance power plan, 20 workers, 5,000 seeded tasks, 5 s per repetition. Baseline is a clean `git worktree` of `bc06689`; "after" is the working copy with `packages/task-repository`. Each side has 9 runs (3 rounds x 3 repetitions), with the sides interleaved (baseline r1, after r1, baseline r2, ...) to spread drift across both. Values are mean ± sample standard deviation of the 9 runs; the last column is the p-value of an exact two-sided permutation test on the difference of means (all 48,620 splits).
+
+| Metric                          | Baseline (`bc06689`) | After (library) | Change | Permutation p |
+| ------------------------------- | -------------------: | --------------: | -----: | ------------: |
+| RPS                             |       357.30 ± 37.36 |  349.20 ± 39.35 |  -2.3% |          0.65 |
+| Mean response (ms)              |         56.31 ± 6.01 |    57.75 ± 6.64 |  +2.5% |          0.63 |
+| p50 (ms)                        |         56.42 ± 5.98 |    57.55 ± 6.85 |  +2.0% |          0.71 |
+| p95 (ms)                        |         76.47 ± 9.78 |   79.86 ± 11.55 |  +4.4% |          0.51 |
+| p99 (ms)                        |        91.56 ± 22.49 |   94.00 ± 18.75 |  +2.7% |          0.80 |
+| Process CPU time (ms / 5 s run) |          5,008 ± 484 |     4,739 ± 385 |  -5.4% |          0.21 |
+| CPU time as % of one core       |                99.14 |           93.95 |  -5.2% |          0.23 |
+| Repository DB calls, % of wall  |         49.30 ± 4.99 |    51.29 ± 3.90 |  +4.0% |          0.36 |
+| Event-loop delay p95 (ms)       |         48.11 ± 5.70 |    49.98 ± 7.07 |  +3.9% |          0.55 |
+| `findAll` mean (ms)             |          1.50 ± 0.07 |     1.49 ± 0.06 |  -0.9% |          0.67 |
+| RSS after run (MiB)             |       261.78 ± 44.28 |  282.10 ± 31.09 |  +7.8% |          0.26 |
+| Peak heap (MiB)                 |         66.11 ± 3.03 |    65.12 ± 2.10 |  -1.5% |          0.42 |
+| Errors (sum of 9 runs)          |                    0 |               0 |      - |             - |
+
+Conclusions that the data supports:
+
+- **No measurable difference.** Every p-value is above 0.2. The +18% RPS / -34% p95 improvement seen on Node.js 22 in the first pass was **not reproduced**; it was run-order or machine noise. The extraction is performance-neutral, as designed (same SQL, same behaviour), and no optimization is claimed.
+- **Run-to-run spread is about 10%** (RPS coefficient of variation 10.5% and 11.3%) and the first repetition of each three-run report is slower (mean RPS by repetition: baseline 334.94 / 355.69 / 381.26, after 314.94 / 364.35 / 368.32), consistent with JIT warm-up. A single run, or three runs without interleaving, cannot resolve differences smaller than about 15%.
+- **Errors: 0** across all 18 runs.
+
+### Where the time goes: CPU versus waiting
+
+- The process used 99.1% (baseline) and 94.0% (after) of one CPU core, so the system is CPU-bound on one thread, not waiting on a disk or network resource. The load client runs in the same process (limitation above), so this thread also pays for generating the requests.
+- The repository's synchronous database calls kept that thread busy for 49.3% (baseline) and 51.3% (after) of wall-clock time (sum of per-call repository durations divided by elapsed time). `findAll` (list and status filter) is 45.8% of that database time, `create`/`update`/`remove` 19.0% / 17.8% / 16.7%, `findById` 0.8%.
+- HTTP latency is almost entirely queueing for the event loop, not database time. Mean HTTP latency is 53 to 62 ms for **every** operation, including get-by-ID whose database call takes 0.07 ms. Little's law agrees: 20 workers / 0.0563 s mean latency = 355 requests/s, measured 357. Event-loop delay p95 is about 48 ms.
+- Memory: peak heap is 65 to 66 MiB and RSS after the run is 262 to 282 MiB with 5,000 seeded tasks. Memory is not the limiting resource; RSS varies by about 17% between runs (garbage-collection timing).
+- Write tail: the p95 of the slowest of create/update/remove database calls is 1.7 to 2.3 ms in 11 of 18 runs and 11.4 to 13.6 ms in 7 of 18 runs (2 of 9 baseline, 5 of 9 after). Both sides show the slow mode, so it comes from the host (file sync of the SQLite WAL on this Windows disk), not from the code under test (p = 0.31 for the difference). Because the driver is synchronous, every such stall blocks the event loop.
+
+The scaling runs made earlier under the Balanced power plan (`after-node24-c10-*`, `after-node24-c40-*`, `after-node24-20k-*`) varied by up to a factor of two between identical repetitions and are not used; they were replaced by the runs below.
+
+### Scaling under the High performance power plan (Node.js 24, `npm run perf:scaling`, 2026-12-08)
+
+Three repetitions of 5 s each (`scaling-*-2026-12-08T16-*.json`). Repetition 1 is slower in every configuration (warm-up; in the 20-worker run it also coincided with a write stall, 209 RPS), so the table gives repetitions 2 and 3 ("steady") next to the three-run mean.
+
+| Configuration            | RPS steady (all 3) | Mean latency steady (ms) | p95 / p99 steady (ms) | `findAll` mean (ms) | Event-loop p95 (ms) |
+| ------------------------ | -----------------: | -----------------------: | --------------------: | ------------------: | ------------------: |
+| 10 workers, 5,000 tasks  |      388.3 (371.7) |                     25.7 |           46.5 / 51.0 |                1.49 |                27.9 |
+| 20 workers, 5,000 tasks  |      397.1 (334.6) |                     50.2 |           66.2 / 71.1 |                1.47 |                40.8 |
+| 40 workers, 5,000 tasks  |      385.0 (356.4) |                    103.3 |         136.7 / 146.7 |                1.53 |                82.5 |
+| 10 workers, 20,000 tasks |      119.6 (117.4) |                     83.4 |         173.9 / 194.1 |                5.87 |               110.7 |
+
+- **Throughput saturates at about 385 to 397 RPS from 10 workers on, and latency grows in proportion to the number of workers** (25.7, 50.2, 103.3 ms for 10, 20, 40 workers; Little's law gives 389, 398 and 387 RPS). Extra concurrency only lengthens the queue; it confirms the single-thread saturation described above.
+- **Data size is the second lever.** With 4x the rows, `findAll` is 4.0x slower (1.49 to 5.87 ms), throughput falls 69% (388.3 to 119.6 RPS) and event-loop delay p95 rises from 27.9 to 110.7 ms. This reproduces the Node.js 22 result (-68.5%) on Node.js 24 and matches the linear growth in the PostgreSQL plans.
+- Memory: RSS after the run 288 to 377 MiB at 20,000 tasks (peak heap 87 to 102 MiB) versus 151 to 300 MiB (peak heap 61 to 74 MiB) at 5,000 tasks; not limiting.
+
+### PostgreSQL plans and index decision
+
+`EXPLAIN (ANALYZE, BUFFERS)`, PostgreSQL 16.15, median of 7 repetitions, execution time in ms. The status filter used the managed index `idx_tasks_status_id`; data are split evenly across the three statuses. All buffers were shared hits (0 disk reads), so these are warm-cache figures.
+
+| Statement (repository method)     | 5,000 rows | 20,000 rows | Growth for 4x rows | Plan                                                                  |
+| --------------------------------- | ---------: | ----------: | -----------------: | --------------------------------------------------------------------- |
+| `list` (`findAll()`)              |      0.610 |        2.38 |               3.9x | Index Scan Backward on `tasks_pkey`, 5,000 / 20,000 rows returned     |
+| status filter (`findAll(status)`) |      0.539 |        2.19 |               4.1x | Index Scan Backward on `tasks_pkey` + filter (index on status unused) |
+| `getById`                         |      0.048 |       0.075 |               1.6x | Index Scan on `tasks_pkey`, 6 buffers                                 |
+| `create`                          |      0.191 |       0.249 |               1.3x | ModifyTable (rolled back)                                             |
+| `update`                          |      0.154 |       0.203 |               1.3x | Index Scan on `tasks_pkey` + ModifyTable (rolled back)                |
+| `remove`                          |      0.106 |       0.130 |               1.2x | Index Scan on `tasks_pkey` + ModifyTable (rolled back)                |
+
+Row counts: 5,000 and 20,000 tasks (1,667/1,667/1,666 and 6,667/6,667/6,666 per status). At 20,000 rows the table is 1,704 kB, the status index 688 kB and the primary key 456 kB. List and filter cost grows linearly with the number of rows (3.9x and 4.1x for 4x rows; buffers touched 83 to 324), while point operations and writes are close to constant. This is the evidence that the unbounded list is the part of the repository that does not scale.
+
+Index experiment (20,000 rows, `scripts/performance/postgres-explain.sql`, three runs; times are the range of the three runs):
+
+| Data distribution and query            | Plan chosen                                                                                       | Execution time (ms) |
+| -------------------------------------- | ------------------------------------------------------------------------------------------------- | ------------------: |
+| Even thirds, `status='todo'` (33%)     | Index Scan Backward on `tasks_pkey`, filter drops 13,334 rows; `idx_tasks_status_id` **not used** |        3.27 to 3.66 |
+| Same, index scans disabled             | Seq Scan + Sort                                                                                   |        3.24 to 3.77 |
+| Skewed, `status='todo'` (1%), no index | Seq Scan + Sort                                                                                   |        1.64 to 1.77 |
+| Skewed, `status='todo'` (1%), index    | Bitmap Index Scan on `idx_tasks_status_id`                                                        |        0.29 to 0.38 |
+| Skewed, `status='done'` (94%), index   | Index Scan Backward on `tasks_pkey`                                                               |        4.24 to 4.49 |
+
+Decision: **keep** `idx_tasks_status_id` and change nothing. On the evenly distributed benchmark data it is never chosen (the planner prefers walking the primary key backwards), so the SQLite finding that it does not help is confirmed for that distribution. It is about 4.6x faster for a rare status (1% of rows), which is the plausible shape of a long-lived task list, and a status filter that returns most of the table is bounded by row count, not by any index. The skew is an assumption about real usage, not something measured on production data. The index costs 688 kB at 20,000 rows (40% of the 1,704 kB table). The remedy for list cost is pagination, which changes the public API and is recorded as a follow-up in `standards/adr/0012-list-growth-and-status-index.md`.
+
+### Performance expectations and limitations
+
+This project currently has no pagination, so `GET /api/tasks` necessarily materializes and returns the complete task collection. As the dataset grows, this is expected to increase CPU, heap allocation and response size. Adding pagination would change the public API and is outside the current compatibility-preserving extraction. Synchronous `better-sqlite3` operations also execute on the Node event loop; lock waits and retry delays can block other requests. The load report is a local comparative measurement, not a production capacity guarantee.

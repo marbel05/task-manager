@@ -1,2 +1,5 @@
 # Preserve the user-maintained defense document as requested.
 DEFENSE.md
+
+# Generated measurement output (formatting would rewrite raw reports).
+reports/performance/*.json
