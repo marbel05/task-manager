@@ -1,6 +1,8 @@
 import { createApp } from './app.js';
 import { createTaskController } from './controllers/task.controller.js';
-import { createTaskRepository } from './repositories/task.repository.js';
+import { createTaskRepository } from '../packages/task-repository/src/index.js';
+import { createPostgresTaskRepository } from './repositories/postgres-task.repository.js';
+import { createSqliteTaskRepository } from './repositories/sqlite-task.adapter.js';
 import { createTaskService } from './services/task.service.js';
 
 /**
@@ -8,7 +10,11 @@ import { createTaskService } from './services/task.service.js';
  * Wiring: db -> repository -> service -> controller -> app.
  */
 export function createContainer({ db, logger }) {
-  const taskRepository = createTaskRepository({ db, logger });
+  const adapter =
+    typeof db.query === 'function'
+      ? createPostgresTaskRepository({ db })
+      : createSqliteTaskRepository({ db, logger });
+  const taskRepository = createTaskRepository({ adapter, logger });
   const taskService = createTaskService({ taskRepository, logger });
   const taskController = createTaskController({ taskService, logger });
 

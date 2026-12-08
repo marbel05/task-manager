@@ -31,7 +31,14 @@
     "commit:check": "node scripts/check-conventional-commit.js",
     "migrate:data": "node src/config/migrate-cli.js data",
     "db:seed": "node src/config/seed.js",
-    "audit:ci": "node scripts/audit-ci.js"
+    "audit:ci": "node scripts/audit-ci.js",
+    "perf:load": "node scripts/performance/load-test.js --label=load",
+    "perf:profile": "node --cpu-prof --heap-prof --cpu-prof-dir=reports/performance --heap-prof-dir=reports/performance scripts/performance/load-test.js --label=profile --duration=8 --repetitions=1",
+    "perf:scaling": "node scripts/performance/scaling.js",
+    "perf:plan": "node scripts/performance/sqlite-plan.js",
+    "perf:explain": "node scripts/performance/explain-docker.js",
+    "perf:lighthouse": "node scripts/performance/lighthouse.js",
+    "perf:verify": "node scripts/performance/verify-reports.js"
   },
   "repository": {
     "type": "git",

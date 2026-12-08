@@ -7,7 +7,8 @@ A REST API for creating, viewing, updating, filtering, and deleting tasks. The p
 - JavaScript ES Modules
 - Node.js 24
 - Express 5
-- SQLite with better-sqlite3
+- SQLite with better-sqlite3 and PostgreSQL with `pg`
+- A database-agnostic TypeScript repository contract in `packages/task-repository/`, with injected SQLite/PostgreSQL adapters
 - Jest and Supertest
 - ESLint and Prettier
 - Husky Git hooks
@@ -103,6 +104,24 @@ Run all local quality checks:
 npm run check
 ```
 
+Performance checks (isolated temporary SQLite data; results are written to `reports/performance/`). Every command exists as a `make` target and as an `npm run` script, so Windows without `make` works too:
+
+| What                                                           | make               | npm                       |
+| -------------------------------------------------------------- | ------------------ | ------------------------- |
+| Repeatable HTTP load test (20 workers, 5,000 tasks, 3 x 5 s)   | `make load`        | `npm run perf:load`       |
+| Same workload with CPU and heap profiles (`*.cpuprofile`)      | `make profile`     | `npm run perf:profile`    |
+| 10 / 20 / 40 workers and 20,000 tasks                          | `make scaling`     | `npm run perf:scaling`    |
+| SQLite `EXPLAIN QUERY PLAN` and index experiment               | -                  | `npm run perf:plan`       |
+| PostgreSQL `EXPLAIN (ANALYZE, BUFFERS)` and pool wait (Docker) | `make explain`     | `npm run perf:explain`    |
+| Lighthouse (mobile) against the prototype UI (needs Chrome)    | `make lighthouse`  | `npm run perf:lighthouse` |
+| Recompute every documented figure and check the documents      | `make perf-verify` | `npm run perf:verify`     |
+
+Pass parameters through npm after `--`, for example `npm run perf:load -- --concurrency=40 --dataset=20000`, or through make variables: `make load LOAD_CONCURRENCY=40 LOAD_DURATION=10 LOAD_DATASET=20000 LOAD_REPETITIONS=3`. For a before/after comparison run both sides interleaved on the same machine (see `reports/performance/README.md`); single runs vary by about 10%. The index/selectivity experiment can also be run by hand: `Get-Content scripts/performance/postgres-explain.sql | docker exec -i <postgres-container> psql -U postgres`.
+
+The service version is available at `GET /version` (`{"version": "...", "sha": "..."}`) and readiness at `GET /health`.
+
+The static prototype serves a small browser UI at `/` (port 3001, `node src/prototypes/static-server.js`); `npm run perf:lighthouse` (or `make lighthouse`) runs Lighthouse against it (needs Chrome). Regenerate the public declaration file with `tsc -p packages/task-repository/tsconfig.json` when changing the TypeScript contract (requires a TypeScript compiler in the development environment).
+
 Individual checks:
 
 ```bash
@@ -127,47 +146,45 @@ src/
   container.js
   server.js
   config/
-    database.js
   context/
-    request-context.js
   controllers/
-    task.controller.js
   errors/
-    app-errors.js
   lifecycle/
-    listen.js
-    shutdown.js
   logging/
-    logger.js
   middleware/
-    error-handler.js
-    request-context.js
-    request-logger.js
   prototypes/
-    in-memory-task-repository.js
-    static-app.js
-    static-server.js
-    static-tasks.js
-  routes/
-    task.routes.js
-  services/
-    task.service.js
   repositories/
-    task.repository.js
+    task.repository.js             # backward-compatible factory
+    sqlite-task.adapter.js         # SQLite SQL and transactions
+    postgres-task.repository.js    # PostgreSQL SQL and transactions
+  routes/
+  services/
   validation/
-    task.validation.js
+packages/
+  task-repository/
+    package.json
+    src/index.js                   # database-agnostic runtime facade
+    src/index.ts                   # typed public contract
+    types/index.d.ts               # generated declarations
 tests/
   helpers/
   unit/
   integration/
+  e2e/
   prototypes/
-DEFENSE.md
+scripts/
+  performance/
+    load-test.js
+    sqlite-plan.js
+reports/
+  performance/
 standards/
   adr/
   spec.md
   definition-of-done.md
   quality-checks.md
   architecture-audit.md
+DEFENSE.md
 ```
 
 ## Engineering Standards
@@ -180,7 +197,7 @@ Develop changes on feature branches, run local quality checks, push the branch, 
 
 ## Project Status
 
-The REST API, SQLite data layer with transactions and an early database check at startup, dependency injection through a composition root, graceful shutdown, request context with structured logging, a global error handler, a static database-free prototype, automated unit, integration, and prototype tests, engineering standards, Git hooks, and the GitHub Actions CI workflow are implemented.
+The REST API, SQLite/PostgreSQL data layers with transactions and an early database check at startup, dependency injection through a composition root and database-agnostic TypeScript repository contract, graceful shutdown, request context with structured logging, a global error handler, a static database-free prototype, automated unit, integration, and prototype tests, engineering standards, Git hooks, and the GitHub Actions CI workflow are implemented.
 
 ## Pull Request Workflow
 

@@ -1,16 +1,27 @@
 # Task Manager: single entry points for verification.
 #   make test      - install dependencies if needed, run unit, integration, e2e and prototype tests
 #   make mutation  - install Stryker if needed, run mutation testing, write HTML and JSON reports
+#   make load      - run repeatable HTTP load tests against a temporary SQLite database
+#   make profile   - run the load test with Node.js CPU and heap profiling enabled
+#   make scaling   - repeat the 10/20/40-worker and 20,000-task scaling runs
+#   make explain   - PostgreSQL EXPLAIN (ANALYZE, BUFFERS) + pool wait in a disposable Docker container
+#   make lighthouse - Lighthouse (mobile) against the static prototype UI
+#   make perf-verify - recompute every documented performance figure from the raw reports
+#   (the same entry points exist as `npm run perf:load|profile|scaling|explain|verify` for Windows without make)
 #
 # No manual server or database setup is needed: integration tests use an in-memory SQLite
 # database, file-based tests create and delete their own temporary database, and the e2e
 # test starts and stops its own server process.
 
-.PHONY: mutation-lite test unit integration e2e prototype mutation stryker-deps deps lint format-check build smoke verify clean
+.PHONY: mutation-lite test unit integration e2e prototype mutation stryker-deps deps lint format-check build smoke verify load profile scaling explain lighthouse perf-verify clean
 
 NPM := npm
 STRYKER_VERSION := 9.2.0
 STRYKER_PACKAGES := @stryker-mutator/core@$(STRYKER_VERSION)
+LOAD_CONCURRENCY ?= 20
+LOAD_DURATION ?= 5
+LOAD_DATASET ?= 5000
+LOAD_REPETITIONS ?= 3
 
 # Re-run `npm ci` only when the manifest or the lock file changed (or node_modules is missing).
 node_modules/.package-lock.json: package.json package-lock.json
@@ -70,6 +81,29 @@ smoke: deps
 	$(NPM) run test:smoke
 
 verify: format-check lint build smoke test
+
+# Reproducible HTTP load test. All runs use an isolated temporary SQLite database.
+load: deps
+	node scripts/performance/load-test.js --label=load --concurrency=$(LOAD_CONCURRENCY) --duration=$(LOAD_DURATION) --dataset=$(LOAD_DATASET) --repetitions=$(LOAD_REPETITIONS)
+
+# CPU and heap profiles are written under reports/performance/.
+profile: deps
+	mkdir -p reports/performance
+	node --cpu-prof --heap-prof --cpu-prof-dir=reports/performance --heap-prof-dir=reports/performance scripts/performance/load-test.js --label=profile --concurrency=$(LOAD_CONCURRENCY) --duration=$(LOAD_DURATION) --dataset=$(LOAD_DATASET) --repetitions=1
+
+scaling: deps
+	$(NPM) run perf:scaling
+
+# Needs Docker. Starts and removes a disposable postgres:16-alpine container.
+explain: deps
+	$(NPM) run perf:explain
+
+# Needs Chrome/Chromium; fetches Lighthouse on demand with npx.
+lighthouse: deps
+	$(NPM) run perf:lighthouse
+
+perf-verify: deps
+	$(NPM) run perf:verify
 
 clean:
 	rm -rf .stryker-tmp coverage

@@ -1,0 +1,59 @@
+{
+  "generatedAt": "2026-12-06T15:03:06.746Z",
+  "engine": "3.53.4",
+  "datasetSize": 5000,
+  "plansWithoutIndex": {
+    "list": [
+      {
+        "id": 3,
+        "parent": 0,
+        "notused": 216,
+        "detail": "SCAN tasks"
+      }
+    ],
+    "filterByStatus": [
+      {
+        "id": 3,
+        "parent": 0,
+        "notused": 216,
+        "detail": "SCAN tasks"
+      }
+    ],
+    "getById": [
+      {
+        "id": 2,
+        "parent": 0,
+        "notused": 33,
+        "detail": "SEARCH tasks USING INTEGER PRIMARY KEY (rowid=?)"
+      }
+    ],
+    "taskIndexes": []
+  },
+  "experimentalIndex": {
+    "plan": [
+      {
+        "id": 4,
+        "parent": 0,
+        "notused": 62,
+        "detail": "SEARCH tasks USING INDEX idx_tasks_status_id_experiment (status=?)"
+      }
+    ],
+    "benchmark": {
+      "withoutIndex": {
+        "iterations": 500,
+        "runsMs": [572.173, 576.135, 556.259],
+        "meanMs": 568.189
+      },
+      "withIndex": {
+        "iterations": 500,
+        "runsMs": [652.749, 658.001, 669.468],
+        "meanMs": 660.073
+      }
+    }
+  },
+  "interpretation": {
+    "list": "A full scan is expected because the API returns the complete task list.",
+    "filterByStatus": "Without an index, EXPLAIN reports a table scan. The tested composite status/id index made this full-row query slower in this isolated 5,000-row experiment, so no SQLite index was added.",
+    "getById": "The primary-key lookup uses the integer primary key."
+  }
+}

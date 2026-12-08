@@ -16,6 +16,7 @@ async function collect(directory) {
 }
 const files = [
   ...(await collect('src')),
+  ...(await collect('packages/task-repository')),
   ...(await collect('scripts')),
   ...(await collect('deploy/cloudflare')),
 ];
