@@ -214,7 +214,7 @@ With n = 3, no significance test and baseline and after executed minutes apart i
 
 ### Requirements that remained open after the second pass
 
-Each item is resolved or re-stated in the third pass below: the Node.js 24 benchmark and full test run (done), the separate-process load generator (still open), and PostgreSQL `EXPLAIN (ANALYZE, BUFFERS)` and pool wait (plans done, pool wait still open).
+Each item is resolved or re-stated in the third pass below: the Node.js 24 benchmark and full test run (done), the separate-process load generator (still open), and PostgreSQL `EXPLAIN (ANALYZE, BUFFERS)` and pool wait (both done; the pool-wait measurement is synthetic).
 
 ## Third audit pass: Node.js 24 benchmark, PostgreSQL plans, bottleneck localisation (2026-12-06)
 
@@ -222,7 +222,7 @@ Each item is resolved or re-stated in the third pass below: the Node.js 24 bench
 
 - Node.js v24.14.0 on Windows, `npm ci` completed (443 packages), PowerShell session recorded in the audit log. Power plan switched from Balanced to High performance before the authoritative runs (see below). Baseline is a `git worktree` of `bc06689` with only `scripts/performance/` copied in.
 - Executed and passing on Node.js 24.14.0: `npm run format:check`, `npm run lint`, `npm run build` (43 JavaScript files), `npm run test:smoke` (main application and static prototype), `npm test` (28 suites passed, 1 skipped; 489 tests passed, 8 skipped) and `npm run test:prototype` (3 suites, 26 tests). The skipped suite is the POSIX-only blue-green deployment script test, skipped on Windows by design (`describe.skip` when `process.platform === 'win32'`); it runs in Linux CI.
-- PostgreSQL 16.15 (local server, cloud sandbox, Linux, 2 vCPU) was used for `EXPLAIN (ANALYZE, BUFFERS)`. Docker is available on the Windows machine, so `npm run perf:explain` can repeat the measurement there and add pool wait.
+- PostgreSQL 16.15 (local server, cloud sandbox, Linux, 2 vCPU) was used for `EXPLAIN (ANALYZE, BUFFERS)`. `npm run perf:explain` then repeated the measurement on PostgreSQL 16.16 in Docker on the Windows machine (`postgres-explain-2026-12-08T16-19-40.572Z.json`) with the same plan shapes, and added the pool-wait measurement.
 - `npm ci` reported 23 known vulnerabilities in the dependency tree (21 moderate, 1 high, 1 critical). They were not investigated in this pass; `npm run audit:ci` and `npm audit` are the follow-up.
 
 ### Methodology correction: power plan and interleaving
@@ -264,7 +264,7 @@ The base module does not know implementations: `packages/task-repository/src/ind
 
 ### Requirements still open
 
-- **Pool wait** for the PostgreSQL pool (`npm run perf:explain` on the Windows machine with Docker; the script exists and has not been run end to end).
+- Pool wait is **measured** (Docker, PostgreSQL 16.16): 50 clients on a pool of 10 holding connections about 10 ms wait p50 47.86 ms, p95 69.87 ms, max 70.08 ms. The measurement is synthetic and covers queueing only; there is no measurement under the real application workload.
 - Scaling at 10, 20 and 40 workers and 20,000 tasks was run under the High performance power plan (`scaling-*-2026-12-08T16-*.json`): steady-state throughput 388.3, 397.1 and 385.0 RPS with mean latency 25.7, 50.2 and 103.3 ms (saturation, Little's law), and 119.6 RPS with `findAll` 5.87 ms at 20,000 tasks (-69% throughput, 4.0x `findAll`). Details in `standards/spec.md` section 19.
 - **Separate-process load generator**, so server CPU is not mixed with client CPU.
 - **Frontend metrics**: not applicable, the project is a REST API with no browser client (Lighthouse and Core Web Vitals have nothing to measure).

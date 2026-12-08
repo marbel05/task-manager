@@ -39,5 +39,5 @@ To compare two versions, create a worktree of the baseline commit, copy `scripts
 
 - The load generator and the HTTP server run in the same Node.js process, so process CPU includes both and loopback network wait is not isolated.
 - Nine runs per side with about 10% spread resolve differences larger than roughly 15%, not smaller ones. Repetition 1 of every report is slower (JIT warm-up).
-- PostgreSQL plans were taken on a local server in a cloud sandbox (all data cached). Plan shapes and growth with row count transfer; absolute milliseconds do not. Pool wait (`poolWait` in the output of `npm run perf:explain`) has not been recorded yet.
+- PostgreSQL plans were taken on a local server in a cloud sandbox (all data cached). Plan shapes and growth with row count transfer; absolute milliseconds do not. Pool wait (`poolWait` in `postgres-explain-2026-12-08T16-19-40.572Z.json`, from `npm run perf:explain` in Docker) is synthetic: it measures pool queueing for 50 clients on a pool of 10, not application latency.
 - The extraction preserves SQL behaviour and is not claimed as a performance optimization.
