@@ -33,6 +33,7 @@
     "db:seed": "node src/config/seed.js",
     "audit:ci": "node scripts/audit-ci.js",
     "perf:load": "node scripts/performance/load-test.js --label=load",
+    "perf:target": "node scripts/performance/load-test.js --label=target --rate=20 --duration=120 --dataset=5000 --repetitions=1",
     "perf:profile": "node --cpu-prof --heap-prof --cpu-prof-dir=reports/performance --heap-prof-dir=reports/performance scripts/performance/load-test.js --label=profile --duration=8 --repetitions=1",
     "perf:scaling": "node scripts/performance/scaling.js",
     "perf:plan": "node scripts/performance/sqlite-plan.js",

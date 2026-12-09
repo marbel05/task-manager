@@ -28,6 +28,21 @@ if (
   throw new Error('Invalid load-test arguments');
 }
 
+// Open-loop mode: `--rate=<requests per second>` issues requests on a fixed timetable against a
+// server in a separate process (see rate-mode.js). Without `--rate` the closed-loop test below
+// runs exactly as before.
+if (args.rate !== undefined) {
+  const rate = Number(args.rate);
+  const warmupSeconds = Number(args.warmup ?? 5);
+  if (!Number.isFinite(rate) || rate <= 0 || !Number.isFinite(warmupSeconds) || warmupSeconds < 0) {
+    throw new Error('Invalid --rate or --warmup argument');
+  }
+  const { runRateMode } = await import('./rate-mode.js');
+  await runRateMode({ label, rate, durationSeconds, datasetSize, repetitions, warmupSeconds });
+  await new Promise((resolve) => process.stdout.write('', resolve));
+  process.exit(process.exitCode ?? 0);
+}
+
 const directory = fs.mkdtempSync(path.join(os.tmpdir(), 'task-manager-load-'));
 const db = createDatabase(path.join(directory, 'load.db'));
 const insert = db.prepare(

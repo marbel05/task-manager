@@ -2,18 +2,19 @@
 #   make test      - install dependencies if needed, run unit, integration, e2e and prototype tests
 #   make mutation  - install Stryker if needed, run mutation testing, write HTML and JSON reports
 #   make load      - run repeatable HTTP load tests against a temporary SQLite database
+#   make load-target - open-loop test at a fixed request rate (default 20 req/s, 120 s), server in its own process
 #   make profile   - run the load test with Node.js CPU and heap profiling enabled
 #   make scaling   - repeat the 10/20/40-worker and 20,000-task scaling runs
 #   make explain   - PostgreSQL EXPLAIN (ANALYZE, BUFFERS) + pool wait in a disposable Docker container
 #   make lighthouse - Lighthouse (mobile) against the static prototype UI
 #   make perf-verify - recompute every documented performance figure from the raw reports
-#   (the same entry points exist as `npm run perf:load|profile|scaling|explain|verify` for Windows without make)
+#   (the same entry points exist as `npm run perf:load|target|profile|scaling|explain|verify` for Windows without make)
 #
 # No manual server or database setup is needed: integration tests use an in-memory SQLite
 # database, file-based tests create and delete their own temporary database, and the e2e
 # test starts and stops its own server process.
 
-.PHONY: mutation-lite test unit integration e2e prototype mutation stryker-deps deps lint format-check build smoke verify load profile scaling explain lighthouse perf-verify clean
+.PHONY: mutation-lite test unit integration e2e prototype mutation stryker-deps deps lint format-check build smoke verify load load-target profile scaling explain lighthouse perf-verify clean
 
 NPM := npm
 STRYKER_VERSION := 9.2.0
@@ -22,6 +23,9 @@ LOAD_CONCURRENCY ?= 20
 LOAD_DURATION ?= 5
 LOAD_DATASET ?= 5000
 LOAD_REPETITIONS ?= 3
+LOAD_RATE ?= 20
+LOAD_RATE_DURATION ?= 120
+LOAD_RATE_REPETITIONS ?= 1
 
 # Re-run `npm ci` only when the manifest or the lock file changed (or node_modules is missing).
 node_modules/.package-lock.json: package.json package-lock.json
@@ -85,6 +89,12 @@ verify: format-check lint build smoke test
 # Reproducible HTTP load test. All runs use an isolated temporary SQLite database.
 load: deps
 	node scripts/performance/load-test.js --label=load --concurrency=$(LOAD_CONCURRENCY) --duration=$(LOAD_DURATION) --dataset=$(LOAD_DATASET) --repetitions=$(LOAD_REPETITIONS)
+
+# Open-loop test: requests are issued at a fixed rate (LOAD_RATE per second) against a server
+# started as a separate process on a temporary SQLite database. Latency is measured from the
+# moment each request was due. Example: make load-target LOAD_RATE=10 LOAD_RATE_DURATION=60
+load-target: deps
+	node scripts/performance/load-test.js --label=target --rate=$(LOAD_RATE) --duration=$(LOAD_RATE_DURATION) --dataset=$(LOAD_DATASET) --repetitions=$(LOAD_RATE_REPETITIONS)
 
 # CPU and heap profiles are written under reports/performance/.
 profile: deps
