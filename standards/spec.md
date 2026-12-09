@@ -567,3 +567,15 @@ Pool wait (synthetic: 50 concurrent clients, pool `max` 10, each client holds a 
 ### Performance expectations and limitations
 
 This project currently has no pagination, so `GET /api/tasks` necessarily materializes and returns the complete task collection. As the dataset grows, this is expected to increase CPU, heap allocation and response size. Adding pagination would change the public API and is outside the current compatibility-preserving extraction. Synchronous `better-sqlite3` operations also execute on the Node event loop; lock waits and retry delays can block other requests. The load report is a local comparative measurement, not a production capacity guarantee.
+
+## Навантажувальний тест: вимога та результат
+
+Прогін `npm run perf:target`: 20 запитів на секунду, 120 секунд, 5 000 задач, сервер окремим процесом, SQLite.
+
+| Вимога                | Результат |
+| --------------------- | --------- |
+| 20 запитів на секунду | 19,96     |
+| p95 не більше 500 мс  | 19,4 мс   |
+| Помилок менше 1 %     | 0 з 2 395 |
+
+Звіт: `reports/performance/target-2026-12-09T09-50-49.223Z.json`.
