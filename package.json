@@ -16,6 +16,7 @@
     "format:check": "prettier --check .",
     "test:prototype": "node scripts/run-jest.js tests/prototypes",
     "test:smoke": "node scripts/smoke-test.js",
+    "typecheck": "tsc --noEmit --strict packages/task-repository/src/index.ts",
     "check": "npm run format:check && npm run lint && npm run build && npm run test:unit && npm run test:integration && npm run test:e2e && npm run test:smoke && npm run test:prototype",
     "prepare": "node scripts/prepare-hooks.js",
     "test:unit": "node scripts/run-jest.js tests/unit",
@@ -65,7 +66,8 @@
     "husky": "^9.1.7",
     "jest": "^30.5.2",
     "prettier": "^3.9.10",
-    "supertest": "^7.3.1"
+    "supertest": "^7.3.1",
+    "typescript": "^7.0.2"
   },
   "engines": {
     "node": ">=24 <25"
