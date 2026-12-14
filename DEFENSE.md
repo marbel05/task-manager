@@ -229,7 +229,7 @@ The public contract describes task records, inputs, updates, statuses, create op
 
 ### 12.5 Verification and limitations
 
-Executed on Node.js 24.14.0 (Windows): `npm ci`, `npm run format:check`, `npm run lint`, `npm run build` (43 files), `npm run test:smoke`, `npm test` (28 suites passed and 1 skipped, 489 tests passed and 8 skipped; the skipped suite is the POSIX-only blue-green script test, skipped on Windows by design), `npm run test:prototype` (26 tests). Each document figure is recomputed from the raw reports by `npm run perf:verify`.
+Executed on Node.js 24.14.0 (Windows): `npm ci`, `npm run format:check`, `npm run lint`, `npm run build` (47 files), `npm run test:smoke`, `npm test` (29 suites passed and 1 skipped, 491 tests passed and 8 skipped; the skipped suite is the POSIX-only blue-green script test, skipped on Windows by design), `npm run test:prototype` (28 tests), npm run typecheck (no errors). Each document figure is recomputed from the raw reports by `npm run perf:verify`.
 
 Limitations:
 
