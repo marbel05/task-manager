@@ -80,6 +80,30 @@ export function validateStatusFilter(status) {
   return status;
 }
 
+export const DEFAULT_PAGE_LIMIT = 50;
+export const MAX_PAGE_LIMIT = 200;
+
+function parsePageNumber(value, name, min, max) {
+  if (value === undefined) {
+    return undefined;
+  }
+  if (typeof value !== 'string' || !/^\d{1,15}$/.test(value)) {
+    throw new ValidationError(`Invalid ${name}`);
+  }
+  const number = Number(value);
+  if (number < min || number > max) {
+    throw new ValidationError(`Invalid ${name}`);
+  }
+  return number;
+}
+
+export function validatePagination(query = {}) {
+  return {
+    limit: parsePageNumber(query.limit, 'limit', 1, MAX_PAGE_LIMIT) ?? DEFAULT_PAGE_LIMIT,
+    offset: parsePageNumber(query.offset, 'offset', 0, Number.MAX_SAFE_INTEGER) ?? 0,
+  };
+}
+
 export function validateCreateTask(data) {
   if (!isObject(data) || typeof data.title !== 'string' || !data.title.trim()) {
     throw new ValidationError('Task title is required');

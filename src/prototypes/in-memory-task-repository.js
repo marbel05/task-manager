@@ -23,10 +23,11 @@ export function createInMemoryTaskRepository({
   }
 
   return {
-    findAll(status) {
+    findAll(status, { limit = 50, offset = 0 } = {}) {
       return [...tasks.values()]
         .filter((task) => !status || task.status === status)
         .sort((left, right) => right.id - left.id)
+        .slice(offset, offset + limit)
         .map(copyOf);
     },
 
@@ -40,14 +41,19 @@ export function createInMemoryTaskRepository({
     ) {
       const scopeKey = idempotencyKey ? `${userId}:${idempotencyKey}` : null;
       const payload = JSON.stringify({ title, description, status, deadline });
+
       if (scopeKey && idempotency.has(scopeKey)) {
         const previous = idempotency.get(scopeKey);
+
         if (previous.payload !== payload) {
           throw new IdempotencyConflictError();
         }
+
         return { task: copyOf(previous.task), replayed: true };
       }
+
       const timestamp = toTimestamp(now());
+
       const task = {
         id: nextId,
         title,
@@ -60,6 +66,7 @@ export function createInMemoryTaskRepository({
 
       nextId += 1;
       tasks.set(task.id, task);
+
       if (scopeKey) {
         idempotency.set(scopeKey, { payload, task: copyOf(task) });
       }
