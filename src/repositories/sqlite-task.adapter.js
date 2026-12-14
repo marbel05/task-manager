@@ -11,6 +11,7 @@ function isBusyError(error) {
     (error.code.startsWith('SQLITE_BUSY') || error.code.startsWith('SQLITE_LOCKED'))
   );
 }
+
 function syncDelay(ms) {
   if (ms > 0) {
     Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, ms);
@@ -22,9 +23,12 @@ export function createSqliteTaskRepository({ db, logger, retry = {} }) {
   const maxAttempts = Math.max(1, Math.min(5, retry.maxAttempts ?? 3));
   const baseDelayMs = Math.max(0, Math.min(250, retry.baseDelayMs ?? 20));
   const delay = retry.sleep ?? syncDelay;
+
   const statements = {
-    findAll: db.prepare('SELECT * FROM tasks ORDER BY id DESC'),
-    findByStatus: db.prepare('SELECT * FROM tasks WHERE status = ? ORDER BY id DESC'),
+    findAll: db.prepare('SELECT * FROM tasks ORDER BY id DESC LIMIT ? OFFSET ?'),
+    findByStatus: db.prepare(
+      'SELECT * FROM tasks WHERE status = ? ORDER BY id DESC LIMIT ? OFFSET ?',
+    ),
     findById: db.prepare('SELECT * FROM tasks WHERE id = ?'),
     insert: db.prepare(
       'INSERT INTO tasks (title, description, status, deadline) VALUES (?, ?, ?, ?)',
@@ -44,20 +48,25 @@ export function createSqliteTaskRepository({ db, logger, retry = {} }) {
   const createTransaction = db.transaction(({ task, idempotencyKey, userId, requestHash }) => {
     if (idempotencyKey) {
       const previous = statements.findIdempotency.get(userId, idempotencyKey);
+
       if (previous) {
         if (previous.request_hash !== requestHash) {
           throw new IdempotencyConflictError();
         }
+
         return { task: JSON.parse(previous.response_json), replayed: true };
       }
     }
+
     const inserted = statements.insert.run(
       task.title,
       task.description,
       task.status,
       task.deadline,
     );
+
     const created = statements.findById.get(Number(inserted.lastInsertRowid));
+
     if (idempotencyKey) {
       statements.saveIdempotency.run(
         userId,
@@ -67,20 +76,26 @@ export function createSqliteTaskRepository({ db, logger, retry = {} }) {
         created.id,
       );
     }
+
     return { task: created, replayed: false };
   });
+
   const updateTransaction = db.transaction((id, fields) => {
     const current = statements.findById.get(id);
+
     if (!current) {
       return null;
     }
+
     const updated = {
       title: fields.title ?? current.title,
       description: fields.description ?? current.description,
       status: fields.status ?? current.status,
       deadline: fields.deadline === undefined ? current.deadline : fields.deadline,
     };
+
     statements.update.run(updated.title, updated.description, updated.status, updated.deadline, id);
+
     return statements.findById.get(id);
   });
 
@@ -94,11 +109,13 @@ export function createSqliteTaskRepository({ db, logger, retry = {} }) {
           delay(baseDelayMs * attempt);
           continue;
         }
+
         const failure = isBusyError(error)
           ? new DatabaseBusyError({ cause: error })
           : error instanceof IdempotencyConflictError
             ? error
             : new DatabaseError('Database error', { cause: error });
+
         failure.attempts = attempt;
         throw failure;
       }
@@ -106,31 +123,41 @@ export function createSqliteTaskRepository({ db, logger, retry = {} }) {
   }
 
   return {
-    findAll(status) {
+    findAll(status, { limit = 50, offset = 0 } = {}) {
       return execute(
         'findAll',
-        () => (status ? statements.findByStatus.all(status) : statements.findAll.all()),
+        () =>
+          status
+            ? statements.findByStatus.all(status, limit, offset)
+            : statements.findAll.all(limit, offset),
         { retryable: true },
       );
     },
+
     findById(id) {
-      return execute('findById', () => statements.findById.get(id), { retryable: true });
+      return execute('findById', () => statements.findById.get(id), {
+        retryable: true,
+      });
     },
+
     create(task, { idempotencyKey, userId = 'system' } = {}) {
       const requestHash = idempotencyKey
         ? createHash('sha256').update(JSON.stringify(task)).digest('hex')
         : null;
+
       const result = execute(
         'create',
         () => createTransaction.immediate({ task, idempotencyKey, userId, requestHash }),
         { retryable: Boolean(idempotencyKey) },
       );
-      // Preserve the original repository contract for callers that omit the key.
+
       return idempotencyKey ? result : result.task;
     },
+
     update(id, fields) {
       return execute('update', () => updateTransaction.immediate(id, fields));
     },
+
     remove(id) {
       return execute('remove', () => statements.remove.run(id).changes > 0);
     },

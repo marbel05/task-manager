@@ -45,12 +45,21 @@ export interface TaskRepositoryError extends Error {
   cause?: unknown;
 }
 
+export interface TaskPage {
+  limit?: number;
+  offset?: number;
+}
+
 /** Database adapter contract. Methods may be synchronous (SQLite) or asynchronous (PostgreSQL). */
 export interface TaskRepositoryAdapter {
-  findAll(status?: TaskStatus): MaybePromise<TaskRecord[]>;
+  findAll(status?: TaskStatus, page?: TaskPage): MaybePromise<TaskRecord[]>;
+
   findById(id: number): MaybePromise<TaskRecord | null | undefined>;
+
   create(task: TaskInput, options?: CreateTaskOptions): MaybePromise<CreateTaskValue>;
+
   update(id: number, fields: TaskUpdate): MaybePromise<TaskRecord | null | undefined>;
+
   remove(id: number): MaybePromise<boolean>;
 }
 

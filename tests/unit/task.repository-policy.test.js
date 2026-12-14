@@ -438,7 +438,7 @@ describe('statement routing and merge semantics', () => {
     expect(repository.findAll()).toEqual([]);
     expect(repository.findAll('done')).toEqual([storedRow]);
     expect(called('findAll')).toHaveLength(1);
-    expect(called('findByStatus')[0].args).toEqual(['done']);
+    expect(called('findByStatus')[0].args).toEqual(['done', 50, 0]);
   });
 
   test('keeps current values for omitted fields and writes the merged row in column order', () => {

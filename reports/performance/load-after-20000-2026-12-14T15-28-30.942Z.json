@@ -1,0 +1,316 @@
+{
+  "runtime": "v24.14.0",
+  "platform": "win32-x64",
+  "generatedAt": "2026-12-14T15:28:30.942Z",
+  "configuration": {
+    "concurrency": 20,
+    "durationSeconds": 10,
+    "datasetSize": 20000,
+    "repetitions": 3
+  },
+  "runs": [
+    {
+      "label": "load-after-20000",
+      "repetition": 1,
+      "concurrency": 20,
+      "durationSeconds": 10,
+      "datasetSize": 20000,
+      "requests": 8735,
+      "rps": 871.38,
+      "byOperation": {
+        "list": {
+          "count": 2469,
+          "mean": 21.358,
+          "p95": 38.933
+        },
+        "filter": {
+          "count": 1248,
+          "mean": 21.105,
+          "p95": 39.449
+        },
+        "get": {
+          "count": 1259,
+          "mean": 22.456,
+          "p95": 41.678
+        },
+        "create": {
+          "count": 1253,
+          "mean": 24.676,
+          "p95": 44.439
+        },
+        "update": {
+          "count": 1253,
+          "mean": 24.845,
+          "p95": 44.515
+        },
+        "delete": {
+          "count": 1253,
+          "mean": 24.618,
+          "p95": 46.176
+        }
+      },
+      "databaseOperationMs": {
+        "findAll": {
+          "count": 3717,
+          "mean": 0.119,
+          "p95": 0.168,
+          "max": 1.226
+        },
+        "findById": {
+          "count": 1259,
+          "mean": 0.06,
+          "p95": 0.085,
+          "max": 0.335
+        },
+        "create": {
+          "count": 1253,
+          "mean": 1.748,
+          "p95": 2.278,
+          "max": 18.664
+        },
+        "update": {
+          "count": 1253,
+          "mean": 1.747,
+          "p95": 2.782,
+          "max": 20.018
+        },
+        "remove": {
+          "count": 1253,
+          "mean": 1.807,
+          "p95": 3.831,
+          "max": 20.43
+        }
+      },
+      "latencyMs": {
+        "mean": 22.924,
+        "p50": 21.361,
+        "p95": 42.271,
+        "p99": 50.124,
+        "max": 62.522
+      },
+      "errors": 0,
+      "cpu": {
+        "userMs": 4141,
+        "systemMs": 2734,
+        "totalMs": 6875
+      },
+      "memory": {
+        "rssBefore": 89784320,
+        "rssAfter": 229330944,
+        "peakRss": 237113344,
+        "heapUsedBefore": 20601360,
+        "heapUsedAfter": 31992072,
+        "peakHeapUsed": 100971184,
+        "heapTotalAfter": 155926528
+      },
+      "eventLoopDelayMs": {
+        "mean": 20.694,
+        "p95": 38.109,
+        "max": 61.178
+      },
+      "elapsedMs": 10024.35
+    },
+    {
+      "label": "load-after-20000",
+      "repetition": 2,
+      "concurrency": 20,
+      "durationSeconds": 10,
+      "datasetSize": 20000,
+      "requests": 8823,
+      "rps": 879.89,
+      "byOperation": {
+        "list": {
+          "count": 2502,
+          "mean": 21.354,
+          "p95": 50.114
+        },
+        "filter": {
+          "count": 1253,
+          "mean": 20.283,
+          "p95": 44.059
+        },
+        "get": {
+          "count": 1264,
+          "mean": 21.878,
+          "p95": 49.407
+        },
+        "create": {
+          "count": 1268,
+          "mean": 24.697,
+          "p95": 52.385
+        },
+        "update": {
+          "count": 1268,
+          "mean": 24.672,
+          "p95": 54.14
+        },
+        "delete": {
+          "count": 1268,
+          "mean": 24.557,
+          "p95": 54.243
+        }
+      },
+      "databaseOperationMs": {
+        "findAll": {
+          "count": 3755,
+          "mean": 0.112,
+          "p95": 0.153,
+          "max": 0.994
+        },
+        "findById": {
+          "count": 1264,
+          "mean": 0.054,
+          "p95": 0.082,
+          "max": 0.161
+        },
+        "create": {
+          "count": 1268,
+          "mean": 2.058,
+          "p95": 6.611,
+          "max": 25.661
+        },
+        "update": {
+          "count": 1268,
+          "mean": 1.772,
+          "p95": 3.86,
+          "max": 21.253
+        },
+        "remove": {
+          "count": 1268,
+          "mean": 1.781,
+          "p95": 3.907,
+          "max": 18.41
+        }
+      },
+      "latencyMs": {
+        "mean": 22.695,
+        "p50": 19.296,
+        "p95": 50.797,
+        "p99": 73.642,
+        "max": 85.216
+      },
+      "errors": 0,
+      "cpu": {
+        "userMs": 3844,
+        "systemMs": 2438,
+        "totalMs": 6282
+      },
+      "memory": {
+        "rssBefore": 234393600,
+        "rssAfter": 230838272,
+        "peakRss": 237195264,
+        "heapUsedBefore": 47108776,
+        "heapUsedAfter": 24064688,
+        "peakHeapUsed": 61197728,
+        "heapTotalAfter": 159256576
+      },
+      "eventLoopDelayMs": {
+        "mean": 20.859,
+        "p95": 44.073,
+        "max": 85.131
+      },
+      "elapsedMs": 10027.37
+    },
+    {
+      "label": "load-after-20000",
+      "repetition": 3,
+      "concurrency": 20,
+      "durationSeconds": 10,
+      "datasetSize": 20000,
+      "requests": 7919,
+      "rps": 790.88,
+      "byOperation": {
+        "list": {
+          "count": 2266,
+          "mean": 23.571,
+          "p95": 46.686
+        },
+        "filter": {
+          "count": 1136,
+          "mean": 22.754,
+          "p95": 44.984
+        },
+        "get": {
+          "count": 1136,
+          "mean": 24.448,
+          "p95": 48.711
+        },
+        "create": {
+          "count": 1127,
+          "mean": 27.555,
+          "p95": 50.444
+        },
+        "update": {
+          "count": 1127,
+          "mean": 27.529,
+          "p95": 50.491
+        },
+        "delete": {
+          "count": 1127,
+          "mean": 27.5,
+          "p95": 50.412
+        }
+      },
+      "databaseOperationMs": {
+        "findAll": {
+          "count": 3402,
+          "mean": 0.114,
+          "p95": 0.159,
+          "max": 1.424
+        },
+        "findById": {
+          "count": 1136,
+          "mean": 0.055,
+          "p95": 0.086,
+          "max": 0.186
+        },
+        "create": {
+          "count": 1127,
+          "mean": 2.248,
+          "p95": 11.045,
+          "max": 20.535
+        },
+        "update": {
+          "count": 1127,
+          "mean": 2.186,
+          "p95": 11.128,
+          "max": 17.306
+        },
+        "remove": {
+          "count": 1127,
+          "mean": 2.113,
+          "p95": 8.667,
+          "max": 17.462
+        }
+      },
+      "latencyMs": {
+        "mean": 25.269,
+        "p50": 22.124,
+        "p95": 48.935,
+        "p99": 57.847,
+        "max": 63.919
+      },
+      "errors": 0,
+      "cpu": {
+        "userMs": 3485,
+        "systemMs": 1859,
+        "totalMs": 5344
+      },
+      "memory": {
+        "rssBefore": 235130880,
+        "rssAfter": 230604800,
+        "peakRss": 237600768,
+        "heapUsedBefore": 46929048,
+        "heapUsedAfter": 18955912,
+        "peakHeapUsed": 59308616,
+        "heapTotalAfter": 158822400
+      },
+      "eventLoopDelayMs": {
+        "mean": 22.021,
+        "p95": 43.123,
+        "max": 62.554
+      },
+      "elapsedMs": 10012.95
+    }
+  ]
+}
