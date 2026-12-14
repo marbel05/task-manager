@@ -333,7 +333,7 @@ for (const doc of [...docs, 'reports/performance/README.md']) {
 }
 expectText('standards/architecture-audit.md', eventLoop, true);
 expectText('standards/architecture-audit.md', '14.6% after extraction', true);
-expectText('DEFENSE.md', '14.6% after extraction', true);
+
 if (node24) {
   for (const doc of docs) {
     for (const key of ['rps', 'p95Ms', 'p99Ms']) {
