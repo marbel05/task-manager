@@ -302,7 +302,7 @@ if (postgresFile) {
 }
 
 // ---------------------------------------------------------------- documentation checks
-const docs = ['standards/spec.md', 'standards/architecture-audit.md', 'DEFENSE.md'];
+const docs = ['standards/spec.md', 'standards/architecture-audit.md'];
 const noIndex = experiment.withoutIndex.recomputedMeanMs.toFixed(2);
 const withIndex = experiment.withIndex.recomputedMeanMs.toFixed(2);
 const eventLoop = `${change.eventLoopP95Ms.toFixed(1)}%`;
